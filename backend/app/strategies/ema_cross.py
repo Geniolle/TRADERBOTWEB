@@ -214,6 +214,10 @@ class EmaCrossStrategy(BaseStrategy):
             config.parameters.get("require_ema200_slope_alignment"),
             True,
         )
+        allow_unknown_ema200_slope = self._to_bool(
+            config.parameters.get("validation_allow_unknown_ema200_slope"),
+            True,
+        )
         enable_range_edge_chop_filter = self._to_bool(
             config.parameters.get("enable_range_edge_chop_filter"),
             True,
@@ -271,6 +275,7 @@ class EmaCrossStrategy(BaseStrategy):
                 "validation_reasons_against": reasons_against,
                 "validation_market_regime_filter_enabled": enable_market_regime_filter,
                 "validation_require_ema200_slope_alignment": require_ema200_slope_alignment,
+                "validation_allow_unknown_ema200_slope": allow_unknown_ema200_slope,
                 "validation_range_edge_chop_filter_enabled": enable_range_edge_chop_filter,
                 "validation_range_edge_min_adx": str(range_edge_min_adx),
                 "validation_range_edge_block_when_adx_rising": (
@@ -296,6 +301,12 @@ class EmaCrossStrategy(BaseStrategy):
             }
         )
 
+        allowed_long_slopes = {"up"}
+        allowed_short_slopes = {"down"}
+        if allow_unknown_ema200_slope:
+            allowed_long_slopes.update({"", "unknown"})
+            allowed_short_slopes.update({"", "unknown"})
+
         rejection_reasons: list[str] = []
 
         def add_rejection(reason: str) -> None:
@@ -317,16 +328,12 @@ class EmaCrossStrategy(BaseStrategy):
             if normalized_direction == "long":
                 if price_vs_ema_200 != "above":
                     add_rejection("regime_long_not_above_ema200")
-                if require_ema200_slope_alignment and ema_200_slope not in {"", "unknown", "up"}:
+                if require_ema200_slope_alignment and ema_200_slope not in allowed_long_slopes:
                     add_rejection("regime_long_ema200_slope_not_up")
             elif normalized_direction == "short":
                 if price_vs_ema_200 != "below":
                     add_rejection("regime_short_not_below_ema200")
-                if require_ema200_slope_alignment and ema_200_slope not in {
-                    "",
-                    "unknown",
-                    "down",
-                }:
+                if require_ema200_slope_alignment and ema_200_slope not in allowed_short_slopes:
                     add_rejection("regime_short_ema200_slope_not_down")
 
         if enable_range_edge_chop_filter and entry_location == "range_edge":

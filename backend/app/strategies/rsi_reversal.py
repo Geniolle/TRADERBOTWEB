@@ -87,6 +87,12 @@ class RsiReversalStrategy(BaseStrategy):
         return TriggerDecision(
             triggered=False,
             reason="trigger_conditions_not_met",
+            metadata={
+                "previous_rsi": str(previous_rsi),
+                "current_rsi": str(current_rsi),
+                "oversold_level": str(oversold_level),
+                "requires_cross_up_from_oversold": True,
+            },
         )
 
     def create_case(
