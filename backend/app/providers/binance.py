@@ -1,6 +1,7 @@
 # G:\O meu disco\python\Trader-bot\app\providers\binance.py
 
 import json
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from decimal import Decimal
 from urllib.error import HTTPError, URLError
@@ -13,6 +14,8 @@ from app.models.domain.candle import Candle
 from app.providers.base import BaseMarketDataProvider
 
 logger = get_logger(__name__)
+
+KLINES_PAGE_SIZE = 1000
 
 
 class BinanceProvider(BaseMarketDataProvider):
@@ -38,16 +41,6 @@ class BinanceProvider(BaseMarketDataProvider):
         start_ms = int(normalized_start_at.timestamp() * 1000)
         end_ms = int(normalized_end_at.timestamp() * 1000)
 
-        params = {
-            "symbol": normalized_symbol,
-            "interval": interval,
-            "startTime": start_ms,
-            "endTime": end_ms,
-            "limit": 1000,
-        }
-
-        url = f"{self.settings.binance_base_url}/api/v3/klines?{urlencode(params)}"
-
         logger.info("###################################################################################")
         logger.info(
             "[BINANCE] REQUEST | SYMBOL=%s | TF=%s | START_UTC=%s | END_UTC=%s | START_MS=%s | END_MS=%s",
@@ -58,36 +51,12 @@ class BinanceProvider(BaseMarketDataProvider):
             start_ms,
             end_ms,
         )
-        logger.info("[BINANCE] URL | %s", url)
 
-        request = Request(
-            url,
-            headers={
-                "Accept": "application/json",
-                "User-Agent": "Trader-Bot/1.0",
-            },
-        )
-
-        try:
-            with urlopen(request, timeout=30) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except HTTPError as exc:
-            raw_body = exc.read().decode("utf-8", errors="replace")
-            try:
-                error_payload = json.loads(raw_body)
-                message = error_payload.get("msg", raw_body)
-                raise ValueError(
-                    f"Binance HTTP error {exc.code}: {message}"
-                ) from exc
-            except json.JSONDecodeError:
-                raise ValueError(
-                    f"Binance HTTP error {exc.code}: {raw_body}"
-                ) from exc
-        except URLError as exc:
-            raise ValueError(f"Binance network error: {exc.reason}") from exc
-
-        if not isinstance(payload, list):
-            raise ValueError("Unexpected Binance response format")
+        payload = [
+            item
+            for page in self.iter_kline_pages(normalized_symbol, interval, start_ms, end_ms)
+            for item in page
+        ]
 
         logger.info(
             "[BINANCE] RESPONSE_RAW | SYMBOL=%s | TF=%s | ITEMS=%s",
@@ -140,6 +109,56 @@ class BinanceProvider(BaseMarketDataProvider):
         logger.info("###################################################################################")
 
         return candles
+
+    def iter_kline_pages(
+        self,
+        symbol: str,
+        interval: str,
+        start_ms: int,
+        end_ms: int,
+    ) -> Iterator[list]:
+        """Percorre o período inteiro. A Binance devolve no máximo 1000 velas por chamada."""
+        while start_ms <= end_ms:
+            page = self._fetch_klines(symbol, interval, start_ms, end_ms)
+            if page:
+                yield page
+            if len(page) < KLINES_PAGE_SIZE:
+                return
+            start_ms = int(page[-1][0]) + 1
+
+    def _fetch_klines(self, symbol: str, interval: str, start_ms: int, end_ms: int) -> list:
+        params = {
+            "symbol": symbol,
+            "interval": interval,
+            "startTime": start_ms,
+            "endTime": end_ms,
+            "limit": KLINES_PAGE_SIZE,
+        }
+        request = Request(
+            f"{self.settings.binance_base_url}/api/v3/klines?{urlencode(params)}",
+            headers={
+                "Accept": "application/json",
+                "User-Agent": "Trader-Bot/1.0",
+            },
+        )
+
+        try:
+            with urlopen(request, timeout=30) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            raw_body = exc.read().decode("utf-8", errors="replace")
+            try:
+                message = json.loads(raw_body).get("msg", raw_body)
+            except json.JSONDecodeError:
+                message = raw_body
+            raise ValueError(f"Binance HTTP error {exc.code}: {message}") from exc
+        except URLError as exc:
+            raise ValueError(f"Binance network error: {exc.reason}") from exc
+
+        if not isinstance(payload, list):
+            raise ValueError("Unexpected Binance response format")
+
+        return payload
 
     def _assume_utc(self, value: datetime) -> datetime:
         if value.tzinfo is None:

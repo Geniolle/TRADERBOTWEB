@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-type AppPath = "/" | "/stage-tests";
+type AppPath = "/" | "/laboratorio" | "/stage-tests";
 
 type Props = {
   sectionLabel: string;
@@ -57,6 +57,7 @@ export default function AppShell({
       }}
     >
       <div
+        className="app-shell"
         style={{
           display: "flex",
           minHeight: "100vh",
@@ -120,9 +121,9 @@ export default function AppShell({
             >
               <NavLink href="/" label="Dashboard" active={activePath === "/"} />
               <NavLink
-                href="/stage-tests"
-                label="Stage Tests"
-                active={activePath === "/stage-tests"}
+                href="/laboratorio"
+                label="Laboratório"
+                active={activePath === "/laboratorio"}
               />
             </div>
 

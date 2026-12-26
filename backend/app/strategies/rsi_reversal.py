@@ -174,20 +174,20 @@ class RsiReversalStrategy(BaseStrategy):
         candle: Candle,
         config: StrategyConfig,
     ) -> CaseCloseDecision:
-        if candle.high >= case.target_price:
-            return CaseCloseDecision(
-                should_close=True,
-                outcome=CaseOutcome.HIT,
-                reason="target_percent_reached",
-                close_price=case.target_price,
-            )
-
         if candle.low <= case.invalidation_price:
             return CaseCloseDecision(
                 should_close=True,
                 outcome=CaseOutcome.FAIL,
                 reason="stop_percent_reached",
                 close_price=case.invalidation_price,
+            )
+
+        if candle.high >= case.target_price:
+            return CaseCloseDecision(
+                should_close=True,
+                outcome=CaseOutcome.HIT,
+                reason="target_percent_reached",
+                close_price=case.target_price,
             )
 
         if case.timeout_at is not None and candle.close_time >= case.timeout_at:

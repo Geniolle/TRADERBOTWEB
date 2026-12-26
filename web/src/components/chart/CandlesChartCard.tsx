@@ -1,7 +1,7 @@
 // C:\TraderBotWeb\web\src\components\chart\CandlesChartCard.tsx
 
 import { useMemo, useState } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { CandlestickData, UTCTimestamp } from "lightweight-charts";
 import type {
   CandleItem,
@@ -13,8 +13,6 @@ import type { ChartOverlaySet } from "../../hooks/useChartDerivedData";
 import { CHART_HEIGHT } from "../../constants/chart";
 import IndicatorMenu from "./IndicatorMenu";
 import ChartMarketInfo from "./ChartMarketInfo";
-import ChartPriceScale from "./ChartPriceScale";
-import ChartCurrentPriceLine from "./ChartCurrentPriceLine";
 import ChartCountdownBadge from "./ChartCountdownBadge";
 import ChartOverlays from "./ChartOverlays";
 import ChartSummary from "./ChartSummary";
@@ -23,11 +21,12 @@ import ChartEmptyState from "./ChartEmptyState";
 import ChartLoadingState from "./ChartLoadingState";
 import ChartStrategyHighlights from "./ChartStrategyHighlights";
 import type { IndicatorSettings } from "../../hooks/useIndicatorSettings";
-import { buildPriceScaleData } from "./utils/chartScale";
 import { useChartCountdown } from "./hooks/useChartCountdown";
 import { getCurrentPrice } from "./hooks/useCurrentPrice";
 
 type CandlesChartCardProps = {
+  /** Fica logo abaixo do gráfico, antes do contexto geral. */
+  children?: ReactNode;
   mainCardStyle: CSSProperties;
   chartContainerRef: RefObject<HTMLDivElement | null>;
   loadingCandles: boolean;
@@ -53,9 +52,10 @@ type CandlesChartCardProps = {
   candlesRefreshCount: number | null;
   candlesRefreshReason: string;
   lastCandleTick: CandleTickState;
-  legendCloseColor: string;
   indicatorSettings: IndicatorSettings;
   showStrategyOverlays: boolean;
+  showDetails: boolean;
+  onToggleDetails: () => void;
   onSetIndicatorEnabled: (
     key: "ema9" | "ema21" | "bollinger",
     enabled: boolean,
@@ -285,6 +285,7 @@ function getHeaderToneByCoverage(
 
 function CandlesChartCard(props: CandlesChartCardProps) {
   const {
+    children,
     mainCardStyle,
     chartContainerRef,
     loadingCandles,
@@ -297,9 +298,10 @@ function CandlesChartCard(props: CandlesChartCardProps) {
     selectedCatalogLabel,
     effectiveChartSymbol,
     effectiveChartTimeframe,
-    legendCloseColor,
     indicatorSettings,
     showStrategyOverlays,
+    showDetails,
+    onToggleDetails,
     onSetIndicatorEnabled,
     onSetBollingerPeriod,
     onSetBollingerStdDev,
@@ -325,10 +327,6 @@ function CandlesChartCard(props: CandlesChartCardProps) {
     return getCurrentPrice(candles, lastCandleTick);
   }, [candles, lastCandleTick]);
 
-  const priceScaleData = useMemo(() => {
-    return buildPriceScaleData(chartData, currentPrice, CHART_HEIGHT);
-  }, [chartData, currentPrice]);
-
   const coverageStatus = useMemo(() => {
     return buildCoverageStatus({
       candles,
@@ -353,17 +351,12 @@ function CandlesChartCard(props: CandlesChartCardProps) {
   const hasChartSnapshot = chartData.length > 0;
 
   const showMarketInfo = !loadingCandles;
-  const showPriceScale = !loadingCandles && priceScaleData.levels.length > 0;
-  const showCurrentPriceLine =
-    !loadingCandles &&
-    hasChartSnapshot &&
-    currentPrice !== null &&
-    priceScaleData.currentPriceTop !== null;
   const showCountdown = !loadingCandles && Boolean(effectiveChartTimeframe);
   const showEmptyState = !loadingCandles && !hasChartSnapshot;
   const showOverlays =
     !loadingCandles &&
     hasChartSnapshot &&
+    showDetails &&
     showStrategyOverlays &&
     hasOverlayContent;
   const showFooter = !loadingCandles && hasChartSnapshot;
@@ -544,17 +537,6 @@ function CandlesChartCard(props: CandlesChartCardProps) {
                     }}
                   />
 
-                  {showPriceScale && (
-                    <ChartPriceScale levels={priceScaleData.levels} />
-                  )}
-
-                  {showCurrentPriceLine && (
-                    <ChartCurrentPriceLine
-                      top={priceScaleData.currentPriceTop as number}
-                      price={currentPrice as number}
-                    />
-                  )}
-
                   {showCountdown && (
                     <ChartCountdownBadge countdownText={countdownText} />
                   )}
@@ -567,13 +549,15 @@ function CandlesChartCard(props: CandlesChartCardProps) {
 
               {showFooter && (
                 <ChartLegend
-                  legendCloseColor={legendCloseColor}
-                  showStrategyOverlays={showStrategyOverlays}
+                  showDetails={showDetails}
+                  onToggleDetails={onToggleDetails}
                 />
               )}
             </div>
           )}
         </section>
+
+        {children}
 
         {showFooter && <ChartSummary candles={candles} />}
       </div>

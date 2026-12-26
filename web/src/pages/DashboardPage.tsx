@@ -33,6 +33,9 @@ import useRealtimeStrategyOrders, {
 import useBinanceTestnetOrderHistory from "../hooks/useBinanceTestnetOrderHistory";
 import useRunDetails from "../hooks/useRunDetails";
 import useStageTests from "../hooks/useStageTests";
+import useLabQuery from "../hooks/useLabQuery";
+import LabLiveCard from "../components/lab/LabLiveCard";
+import { labPath, type LabLive, type LabOptions } from "../services/labApi";
 import useStrategies from "../hooks/useStrategies";
 
 type TimeframeOption = {
@@ -44,6 +47,8 @@ type MarketStrategyCardBridgeItem = RealtimeStrategyCardBridgeItem;
 
 const TIMEFRAME_STORAGE_KEY = "traderbot:selectedTimeframe";
 const CHART_STRATEGY_STORAGE_KEY = "traderbot:selectedChartStrategyKey";
+const LAB_STRATEGY_STORAGE_KEY = "traderbot:labStrategy";
+const LAB_REFRESH_MS = 10_000;
 const MARKET_STRATEGY_CARDS_EVENT = "traderbot:market-strategy-cards";
 
 const TIMEFRAME_OPTIONS: TimeframeOption[] = [
@@ -72,6 +77,14 @@ function readStoredChartStrategyKey(): string {
     return window.localStorage.getItem(CHART_STRATEGY_STORAGE_KEY) ?? "";
   } catch {
     return "";
+  }
+}
+
+function readStoredLabStrategy(): string {
+  try {
+    return window.localStorage.getItem(LAB_STRATEGY_STORAGE_KEY) || "pullback";
+  } catch {
+    return "pullback";
   }
 }
 
@@ -558,13 +571,57 @@ export default function DashboardPage() {
       settings,
     });
 
+  const [labStrategy, setLabStrategy] = useState(readStoredLabStrategy);
+  const [pickedTradeId, setPickedTradeId] = useState<number | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LAB_STRATEGY_STORAGE_KEY, labStrategy);
+    } catch {
+      // Ignora erros de localStorage
+    }
+  }, [labStrategy]);
+
+  const { data: labOptions } = useLabQuery<LabOptions>(labPath("/options"));
+  const {
+    data: labLiveData,
+    error: labLiveError,
+    fresh: labLiveFresh,
+  } = useLabQuery<LabLive>(
+    effectiveChartSymbol && effectiveChartTimeframe
+      ? labPath("/live", {
+          symbol: effectiveChartSymbol,
+          timeframe: effectiveChartTimeframe,
+          strategy: labStrategy,
+        })
+      : null,
+    LAB_REFRESH_MS,
+  );
+  // Nunca mostra operações de outro ativo enquanto o pedido novo carrega.
+  const labLive = labLiveFresh ? labLiveData : null;
+
+  const labLayer = useMemo(() => {
+    const trades = labLive?.trades ?? [];
+    const picked = trades.find((item) => item.id === pickedTradeId);
+    return {
+      trades,
+      focusId: (picked ?? trades[trades.length - 1])?.id ?? null,
+      showDetails,
+    };
+  }, [labLive, pickedTradeId, showDetails]);
+
   const { chartContainerRef, chartSize, chartData, chartProjector } =
     useCandlestickChart({
       candles,
       indicatorSeries,
+      seriesKey: `${effectiveChartSymbol}|${effectiveChartTimeframe}`,
+      labLayer,
+      pickedTradeId,
+      trackView: showDetails,
     });
 
-  const { feedDiagnostics, overlays, legendCloseColor } = useChartDerivedData({
+  const { feedDiagnostics, overlays } = useChartDerivedData({
     candles,
     coverageMeta,
     runDetails,
@@ -751,15 +808,29 @@ export default function DashboardPage() {
           candlesRefreshCount={candlesRefreshCount}
           candlesRefreshReason={candlesRefreshReason}
           lastCandleTick={lastCandleTick}
-          legendCloseColor={legendCloseColor}
           indicatorSettings={settings}
           showStrategyOverlays={showStrategyOverlays}
+          showDetails={showDetails}
+          onToggleDetails={() => setShowDetails((previous) => !previous)}
           onSetIndicatorEnabled={setIndicatorEnabled}
           onSetBollingerPeriod={setBollingerPeriod}
           onSetBollingerStdDev={setBollingerStdDev}
           activeIndicatorLabels={activeIndicatorLabels}
           feedDiagnostics={feedDiagnostics}
-        />
+        >
+          <LabLiveCard
+            live={labLive}
+            error={labLiveError}
+            strategies={labOptions?.strategies ?? []}
+            strategy={labStrategy}
+            onStrategy={(key) => {
+              setLabStrategy(key);
+              setPickedTradeId(null);
+            }}
+            focusId={labLayer.focusId}
+            onFocus={setPickedTradeId}
+          />
+        </CandlesChartCard>
 
         <RunHistoryCard
           sidebarCardStyle={mainCardStyle}

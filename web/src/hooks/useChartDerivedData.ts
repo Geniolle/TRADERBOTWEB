@@ -126,7 +126,6 @@ type UseChartDerivedDataParams = {
 type UseChartDerivedDataResult = {
   feedDiagnostics: FeedDiagnostics;
   overlays: ChartOverlaySet;
-  legendCloseColor: string;
 };
 
 type CaseMetadata = Record<string, unknown>;
@@ -140,6 +139,9 @@ type ContextualStrategyCard = {
   id: string;
   title: string;
   score: number;
+  summary?: string;
+  status?: string;
+  factors?: unknown[];
 };
 
 type CandleMeta = {
@@ -191,6 +193,8 @@ function getBestContextualStrategy(
   const eligible = marketStrategyCards
     .filter(
       (item) =>
+        // O pullback é desenhado pela camada do laboratório, com níveis congelados.
+        item.id !== "strategy-pullback" &&
         Number.isFinite(item.score) &&
         Number(item.score) >= CHART_STRATEGY_HIGHLIGHT_MIN_SCORE,
     )
@@ -395,348 +399,6 @@ function buildSelectedCaseOverlays(params: {
       dashed: item.dashed,
       showBadge: true,
     });
-  }
-
-  return overlays;
-}
-
-function buildPullbackContextualOverlays(params: {
-  candleMeta: CandleMeta[];
-  score: number;
-  projector: OverlayProjector;
-  priceRange: number;
-  chartWidth: number;
-  chartHeight: number;
-}): ChartOverlaySet {
-  const { candleMeta, score, projector, priceRange, chartWidth, chartHeight } = params;
-
-  const overlays = createEmptyChartOverlays();
-
-  if (candleMeta.length < 16) {
-    return overlays;
-  }
-
-  const xFromIndex = (index: number) =>
-    projector.xFromTime(candleMeta[index]?.openTime ?? null);
-
-  const closes = candleMeta.map((item) => item.close);
-  const currentPrice = closes[closes.length - 1] ?? null;
-  const ema9 = calculateEMA(closes, 9);
-  const ema21 = calculateEMA(closes, 21);
-
-  if (currentPrice === null || ema9 === null || ema21 === null) {
-    return overlays;
-  }
-
-  const side: "buy" | "sell" = ema9 >= ema21 ? "buy" : "sell";
-  const zoneTop = Math.max(ema9, ema21);
-  const zoneBottom = Math.min(ema9, ema21);
-
-  const lastIndex = candleMeta.length - 1;
-  const searchStart = Math.max(0, lastIndex - 22);
-
-  let triggerIndex: number | null = null;
-
-  for (let index = lastIndex; index >= searchStart; index -= 1) {
-    const candle = candleMeta[index];
-    const touchedZone = candle.high >= zoneBottom && candle.low <= zoneTop;
-
-    if (!touchedZone) continue;
-
-    const rejection =
-      side === "buy"
-        ? candle.close >= zoneTop || candle.close > candle.open
-        : candle.close <= zoneBottom || candle.close < candle.open;
-
-    if (rejection) {
-      triggerIndex = index;
-      break;
-    }
-  }
-
-  if (triggerIndex === null) {
-    return overlays;
-  }
-
-  let swingStartIndex = Math.max(0, triggerIndex - 10);
-  let swingEndIndex = Math.max(0, triggerIndex - 2);
-
-  if (side === "buy") {
-    const baseStart = Math.max(0, triggerIndex - 24);
-    let localLowIndex = baseStart;
-    let minLow = candleMeta[baseStart].low;
-
-    for (let i = baseStart; i <= Math.max(baseStart, triggerIndex - 4); i += 1) {
-      if (candleMeta[i].low < minLow) {
-        minLow = candleMeta[i].low;
-        localLowIndex = i;
-      }
-    }
-
-    let localHighIndex = localLowIndex;
-    let maxHigh = candleMeta[localLowIndex].high;
-
-    for (
-      let i = localLowIndex;
-      i <= Math.max(localLowIndex, triggerIndex - 2);
-      i += 1
-    ) {
-      if (candleMeta[i].high > maxHigh) {
-        maxHigh = candleMeta[i].high;
-        localHighIndex = i;
-      }
-    }
-
-    swingStartIndex = localLowIndex;
-    swingEndIndex = localHighIndex;
-  } else {
-    const baseStart = Math.max(0, triggerIndex - 24);
-    let localHighIndex = baseStart;
-    let maxHigh = candleMeta[baseStart].high;
-
-    for (let i = baseStart; i <= Math.max(baseStart, triggerIndex - 4); i += 1) {
-      if (candleMeta[i].high > maxHigh) {
-        maxHigh = candleMeta[i].high;
-        localHighIndex = i;
-      }
-    }
-
-    let localLowIndex = localHighIndex;
-    let minLow = candleMeta[localHighIndex].low;
-
-    for (
-      let i = localHighIndex;
-      i <= Math.max(localHighIndex, triggerIndex - 2);
-      i += 1
-    ) {
-      if (candleMeta[i].low < minLow) {
-        minLow = candleMeta[i].low;
-        localLowIndex = i;
-      }
-    }
-
-    swingStartIndex = localHighIndex;
-    swingEndIndex = localLowIndex;
-  }
-
-  const triggerCandle = candleMeta[triggerIndex];
-  const compactMode = score < 85;
-
-  const impulseStartPrice =
-    side === "buy"
-      ? candleMeta[swingStartIndex].low
-      : candleMeta[swingStartIndex].high;
-
-  const impulseEndPrice =
-    side === "buy"
-      ? candleMeta[swingEndIndex].high
-      : candleMeta[swingEndIndex].low;
-
-  const recentWindow = candleMeta.slice(
-    Math.max(0, triggerIndex - 6),
-    lastIndex + 1,
-  );
-
-  const recentHigh =
-    recentWindow.length > 0
-      ? Math.max(...recentWindow.map((item) => item.high))
-      : currentPrice;
-
-  const recentLow =
-    recentWindow.length > 0
-      ? Math.min(...recentWindow.map((item) => item.low))
-      : currentPrice;
-
-  const padding = Math.max(priceRange * 0.12, 0.00001);
-  const entry = side === "buy" ? zoneTop : zoneBottom;
-  const target =
-    side === "buy"
-      ? Math.max(recentHigh, entry + padding)
-      : Math.min(recentLow, entry - padding);
-
-  const invalidation =
-    side === "buy" ? zoneBottom - padding * 0.55 : zoneTop + padding * 0.55;
-
-  const zoneLeftIndex = Math.max(0, triggerIndex - 2);
-  const zoneRightIndex = Math.min(lastIndex, triggerIndex + 2);
-  const riskLeftIndex = triggerIndex;
-  const riskRightIndex = Math.min(lastIndex, triggerIndex + 3);
-
-  const zoneLeft = xFromIndex(zoneLeftIndex);
-  const zoneRight = xFromIndex(zoneRightIndex);
-  const riskLeft = xFromIndex(riskLeftIndex);
-  const riskRight = xFromIndex(riskRightIndex);
-
-  const zoneTopPx = projector.yFromPrice(zoneTop);
-  const zoneBottomPx = projector.yFromPrice(zoneBottom);
-  const entryPx = projector.yFromPrice(entry);
-  const targetPx = projector.yFromPrice(target);
-  const invalidPx = projector.yFromPrice(invalidation);
-
-  if (
-    !isFiniteCoordinate(zoneLeft) ||
-    !isFiniteCoordinate(zoneRight) ||
-    !isFiniteCoordinate(riskLeft) ||
-    !isFiniteCoordinate(riskRight) ||
-    !isFiniteCoordinate(zoneTopPx) ||
-    !isFiniteCoordinate(zoneBottomPx) ||
-    !isFiniteCoordinate(entryPx) ||
-    !isFiniteCoordinate(targetPx) ||
-    !isFiniteCoordinate(invalidPx)
-  ) {
-    return overlays;
-  }
-
-  overlays.boxes.push({
-    id: "ctx-pullback-zone",
-    left: Math.min(zoneLeft, zoneRight),
-    top: Math.min(zoneTopPx, zoneBottomPx),
-    width: Math.max(Math.abs(zoneRight - zoneLeft), 12),
-    height: Math.max(Math.abs(zoneBottomPx - zoneTopPx), 10),
-    fill: "rgba(59, 130, 246, 0.12)",
-    borderColor: "rgba(37, 99, 235, 0.82)",
-    borderWidth: 1,
-    label: "M9 / M21",
-    labelColor: "#0f172a",
-    labelBackground: "rgba(255,255,255,0.9)",
-  });
-
-  const impulseX1 = xFromIndex(swingStartIndex);
-  const impulseX2 = xFromIndex(swingEndIndex);
-  const impulseY1 = projector.yFromPrice(impulseStartPrice);
-  const impulseY2 = projector.yFromPrice(impulseEndPrice);
-
-  if (
-    isFiniteCoordinate(impulseX1) &&
-    isFiniteCoordinate(impulseX2) &&
-    isFiniteCoordinate(impulseY1) &&
-    isFiniteCoordinate(impulseY2)
-  ) {
-    overlays.segments.push({
-      id: "ctx-pullback-impulse",
-      x1: impulseX1,
-      y1: impulseY1,
-      x2: impulseX2,
-      y2: impulseY2,
-      color: "rgba(15, 23, 42, 0.8)",
-      width: 2,
-    });
-  }
-
-  const anchorX = xFromIndex(triggerIndex);
-  const triggerCircleY = projector.yFromPrice(
-    side === "buy" ? triggerCandle.low : triggerCandle.high,
-  );
-  const anchorY = isFiniteCoordinate(triggerCircleY)
-    ? triggerCircleY
-    : Math.min(zoneTopPx, zoneBottomPx);
-
-  if (!isFiniteCoordinate(anchorX) || !isFiniteCoordinate(anchorY)) {
-    return overlays;
-  }
-
-  const pullbackTag = getTopTagPlacement({
-    anchorX,
-    chartWidth,
-    tagWidth: compactMode ? 228 : 190,
-  });
-
-  overlays.segments.push({
-    id: "ctx-pullback-tag-link",
-    x1: pullbackTag.connectorX,
-    y1: pullbackTag.connectorY,
-    x2: anchorX,
-    y2: anchorY,
-    color:
-      side === "buy" ? "rgba(22, 163, 74, 0.9)" : "rgba(180, 83, 9, 0.9)",
-    width: 2,
-    dashed: true,
-  });
-
-  overlays.texts.push({
-    id: "ctx-pullback-text",
-    left: pullbackTag.left,
-    top: pullbackTag.top,
-    text: compactMode
-      ? `Pullback ${side === "buy" ? "BUY" : "SELL"} · preparação`
-      : `Pullback ${side === "buy" ? "BUY" : "SELL"} · ${score}%`,
-    color: "#ffffff",
-    background:
-      side === "buy"
-        ? "rgba(22, 163, 74, 0.92)"
-        : "rgba(180, 83, 9, 0.92)",
-    borderColor:
-      side === "buy"
-        ? "rgba(134, 239, 172, 0.92)"
-        : "rgba(253, 186, 116, 0.92)",
-  });
-
-  if (!compactMode) {
-    if (isFiniteCoordinate(triggerCircleY)) {
-      overlays.circles.push({
-        id: "ctx-pullback-trigger-circle",
-        left: anchorX,
-        top: triggerCircleY,
-        radius: 18,
-        color: "transparent",
-        borderColor: "#2563eb",
-        borderWidth: 3,
-        dashed: true,
-      });
-    }
-
-    overlays.boxes.push(
-      {
-        id: "ctx-pullback-reward",
-        left: Math.min(riskLeft, riskRight),
-        top: Math.min(entryPx, targetPx),
-        width: Math.max(Math.abs(riskRight - riskLeft), 12),
-        height: Math.max(Math.abs(targetPx - entryPx), 10),
-        fill: "rgba(34, 197, 94, 0.18)",
-        borderColor: "rgba(22, 163, 74, 0.88)",
-        borderWidth: 1,
-      },
-      {
-        id: "ctx-pullback-risk",
-        left: Math.min(riskLeft, riskRight),
-        top: Math.min(entryPx, invalidPx),
-        width: Math.max(Math.abs(riskRight - riskLeft), 12),
-        height: Math.max(Math.abs(invalidPx - entryPx), 10),
-        fill: "rgba(239, 68, 68, 0.18)",
-        borderColor: "rgba(220, 38, 38, 0.88)",
-        borderWidth: 1,
-      },
-    );
-
-    overlays.texts.push(
-      {
-        id: "ctx-pullback-entry-text",
-        left: clampWithinChart(anchorX - 18, 10, chartWidth - 150),
-        top: clampWithinChart(zoneBottomPx + 10, 12, chartHeight - 42),
-        text: `Entry ${formatMaybeNumber(entry)}`,
-        color: "#1e3a8a",
-        background: "rgba(219, 234, 254, 0.96)",
-        borderColor: "rgba(37, 99, 235, 0.92)",
-      },
-      {
-        id: "ctx-pullback-target-text",
-        left: clampWithinChart(riskRight + 6, 10, chartWidth - 150),
-        top: clampWithinChart(targetPx - 12, 12, chartHeight - 42),
-        text: `Target ${formatMaybeNumber(target)}`,
-        color: "#14532d",
-        background: "rgba(220, 252, 231, 0.96)",
-        borderColor: "rgba(22, 163, 74, 0.92)",
-      },
-      {
-        id: "ctx-pullback-invalid-text",
-        left: clampWithinChart(riskRight + 6, 10, chartWidth - 165),
-        top: clampWithinChart(invalidPx - 12, 12, chartHeight - 42),
-        text: `Invalid ${formatMaybeNumber(invalidation)}`,
-        color: "#7f1d1d",
-        background: "rgba(254, 226, 226, 0.96)",
-        borderColor: "rgba(220, 38, 38, 0.92)",
-      },
-    );
   }
 
   return overlays;
@@ -1025,18 +687,6 @@ function useChartDerivedData({
     return found as ExtendedRunCaseItem | null;
   }, [runDetails, selectedCaseId]);
 
-  const priceBounds = useMemo(() => {
-    if (candleMeta.length === 0) {
-      return { min: 0, max: 1, range: 1 };
-    }
-
-    const min = Math.min(...candleMeta.map((item) => item.low));
-    const max = Math.max(...candleMeta.map((item) => item.high));
-    const range = max - min || 1;
-
-    return { min, max, range };
-  }, [candleMeta]);
-
   const feedDiagnostics = useMemo<FeedDiagnostics>(() => {
     const firstCandle = candles[0] ?? null;
     const lastCandle = candles[candles.length - 1] ?? null;
@@ -1110,17 +760,6 @@ function useChartDerivedData({
 
     const bestContextualStrategy = getBestContextualStrategy(marketStrategyCards);
 
-    if (bestContextualStrategy?.id === "strategy-pullback") {
-      return buildPullbackContextualOverlays({
-        candleMeta,
-        score: bestContextualStrategy.score,
-        projector,
-        priceRange: priceBounds.range,
-        chartWidth: chartSize.width,
-        chartHeight: chartSize.height,
-      });
-    }
-
     if (bestContextualStrategy?.id === "strategy-moving-average-crossover") {
       return buildMovingAverageCrossoverOverlays({
         candleMeta,
@@ -1156,19 +795,13 @@ function useChartDerivedData({
     chartProjector,
     chartSize.width,
     chartSize.height,
-    priceBounds.range,
     runDetails?.run?.strategy_key,
     marketStrategyCards,
   ]);
 
-  const legendCloseColor = useMemo(() => {
-    return getCaseAccentColor(selectedCase);
-  }, [selectedCase]);
-
   return {
     feedDiagnostics,
     overlays,
-    legendCloseColor,
   };
 }
 

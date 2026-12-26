@@ -701,14 +701,6 @@ class EmaCrossStrategy(BaseStrategy):
         trade_bias = str(case.metadata.get("trade_bias", "long")).strip().lower()
 
         if trade_bias == "short":
-            if candle.low <= case.target_price:
-                return CaseCloseDecision(
-                    should_close=True,
-                    outcome=CaseOutcome.HIT,
-                    reason="target_percent_reached",
-                    close_price=case.target_price,
-                )
-
             if candle.high >= case.invalidation_price:
                 return CaseCloseDecision(
                     should_close=True,
@@ -716,21 +708,29 @@ class EmaCrossStrategy(BaseStrategy):
                     reason="stop_percent_reached",
                     close_price=case.invalidation_price,
                 )
-        else:
-            if candle.high >= case.target_price:
+
+            if candle.low <= case.target_price:
                 return CaseCloseDecision(
                     should_close=True,
                     outcome=CaseOutcome.HIT,
                     reason="target_percent_reached",
                     close_price=case.target_price,
                 )
-
+        else:
             if candle.low <= case.invalidation_price:
                 return CaseCloseDecision(
                     should_close=True,
                     outcome=CaseOutcome.FAIL,
                     reason="stop_percent_reached",
                     close_price=case.invalidation_price,
+                )
+
+            if candle.high >= case.target_price:
+                return CaseCloseDecision(
+                    should_close=True,
+                    outcome=CaseOutcome.HIT,
+                    reason="target_percent_reached",
+                    close_price=case.target_price,
                 )
 
         if case.timeout_at is not None and candle.close_time >= case.timeout_at:

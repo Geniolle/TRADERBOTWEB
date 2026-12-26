@@ -75,4 +75,7 @@ export type MarketStrategyInput = {
   ema9?: number;
   ema21?: number;
   sma200?: number;
+
+  // Últimas velas fechadas (mais antiga -> mais recente), usadas para detectar o toque no pullback.
+  recentCandles?: { open: number; high: number; low: number; close: number }[];
 };

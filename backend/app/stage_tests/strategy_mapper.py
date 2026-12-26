@@ -18,6 +18,7 @@ STAGE_TEST_STRATEGY_MAPPING: dict[str, str] = {
     "range_breakout": "bollinger_walk_the_band",
     "mean_reversion": "bollinger_reversal",
     "fade": "rsi_reversal",
+    "ff_fd": "ff_fd",
 }
 
 STAGE_TEST_DEFAULT_PARAMETERS: dict[str, dict[str, Any]] = {

@@ -1626,8 +1626,17 @@ function ChartSummary({ candles }: ChartSummaryProps) {
     ema9: movingAverages.ema9.value ?? undefined,
     ema21: movingAverages.ema21.value ?? undefined,
     sma200: movingAverages.sma200.value ?? undefined,
+
+    recentCandles: candles.slice(-24).flatMap((candle) => {
+      const open = parseNumber(candle.open);
+      const high = parseNumber(candle.high);
+      const low = parseNumber(candle.low);
+      const close = parseNumber(candle.close);
+      if (open === null || high === null || low === null || close === null) return [];
+      return [{ open, high, low, close }];
+    }),
   };
-  }, [confirmation, headerTrend, movingAverages, trend]);
+  }, [candles, confirmation, headerTrend, movingAverages, trend]);
 
   return (
     <>

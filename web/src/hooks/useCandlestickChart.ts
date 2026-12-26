@@ -23,11 +23,24 @@ import {
 } from "../constants/chart";
 import type { CandleItem } from "../types/trading";
 import { applyStableVisibleRange, toUtcTimestamp } from "../utils/chart";
+import { formatChartPrice } from "../components/chart/utils/chartFormatters";
+import {
+  createLabTradeLayer,
+  type LabLayerInput,
+  type LabTradeLayer,
+} from "../components/chart/labTradeLayer";
 import type { ChartIndicatorSeries } from "./useChartIndicators";
 
 type UseCandlestickChartParams = {
   candles: CandleItem[];
   indicatorSeries?: ChartIndicatorSeries[];
+  /** Mercado e tempo gráfico. O gráfico só volta à última vela quando isto muda. */
+  seriesKey: string;
+  labLayer: Omit<LabLayerInput, "times">;
+  /** Operação escolhida na lista: o gráfico vai até ela uma vez. */
+  pickedTradeId: number | null;
+  /** Recalcula as posições dos overlays HTML quando a pessoa arrasta ou dá zoom. */
+  trackView: boolean;
 };
 
 export type ChartCoordinateProjector = {
@@ -146,6 +159,10 @@ function buildChartData(candles: CandleItem[]): CandlestickData<UTCTimestamp>[] 
 function useCandlestickChart({
   candles,
   indicatorSeries = [],
+  seriesKey,
+  labLayer,
+  pickedTradeId,
+  trackView,
 }: UseCandlestickChartParams): UseCandlestickChartResult {
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -154,6 +171,10 @@ function useCandlestickChart({
     new Map(),
   );
   const lastRenderedChartDataRef = useRef<CandlestickData<UTCTimestamp>[]>([]);
+  const fittedRef = useRef({ key: "", count: 0 });
+  const labLayerRef = useRef<LabTradeLayer | null>(null);
+  const shownPickRef = useRef<number | null>(null);
+  const [viewVersion, setViewVersion] = useState(0);
 
   const [chartSize, setChartSize] = useState({
     width: 0,
@@ -165,6 +186,7 @@ function useCandlestickChart({
   }, [candles]);
 
   const chartProjector = useMemo<ChartCoordinateProjector>(() => {
+    void viewVersion; // novo projetor a cada mudança de zoom ou arrasto
     return {
       xFromTime: (value: string | null | undefined) => {
         if (!value) return null;
@@ -199,7 +221,7 @@ function useCandlestickChart({
           : null;
       },
     };
-  }, []);
+  }, [viewVersion]);
 
   useEffect(() => {
     if (!chartContainerRef.current) return;
@@ -250,7 +272,7 @@ function useCandlestickChart({
         },
         localization: {
           locale: "pt-PT",
-          priceFormatter: (price: number) => price.toFixed(5),
+          priceFormatter: (price: number) => formatChartPrice(price),
           timeFormatter: formatLisbonDateTime,
         },
         crosshair: {
@@ -296,40 +318,8 @@ function useCandlestickChart({
     const chart = chartRef.current;
     const indicatorMap = indicatorSeriesRefs.current;
 
-    chart.applyOptions({
-      width,
-      height,
-      rightPriceScale: {
-        visible: true,
-        autoScale: true,
-        borderVisible: true,
-        borderColor: "#dbe2ea",
-        scaleMargins: {
-          top: 0.08,
-          bottom: 0.08,
-        },
-        minimumWidth: 72,
-        entireTextOnly: true,
-        ticksVisible: true,
-      },
-      timeScale: {
-        borderColor: "#dbe2ea",
-        timeVisible: true,
-        secondsVisible: false,
-        rightOffset: CHART_RIGHT_OFFSET,
-        barSpacing: CHART_BAR_SPACING,
-        minBarSpacing: CHART_MIN_BAR_SPACING,
-        fixLeftEdge: false,
-        fixRightEdge: false,
-        lockVisibleTimeRangeOnResize: true,
-        tickMarkFormatter: formatLisbonTick,
-      },
-      localization: {
-        locale: "pt-PT",
-        priceFormatter: (price: number) => price.toFixed(5),
-        timeFormatter: formatLisbonDateTime,
-      },
-    });
+    // Só o tamanho: reaplicar o timeScale a cada tick desfaria o arrasto e o zoom.
+    chart.applyOptions({ width, height });
 
     setChartSize({ width, height });
 
@@ -389,8 +379,17 @@ function useCandlestickChart({
     }
 
     if (chartData.length > 0) {
-      applyStableVisibleRange(chart, chartData.length);
-      chart.timeScale().scrollToRealTime();
+      // Reposicionar a cada tick desfaria o zoom e o arrasto de quem está olhando.
+      // Um salto na quantidade de velas indica outra série ou histórico recarregado.
+      const fitted = fittedRef.current;
+      if (
+        fitted.key !== seriesKey ||
+        Math.abs(chartData.length - fitted.count) > 5
+      ) {
+        applyStableVisibleRange(chart, chartData.length);
+        chart.timeScale().scrollToRealTime();
+      }
+      fittedRef.current = { key: seriesKey, count: chartData.length };
     } else if (lastRenderedChartDataRef.current.length > 0) {
       applyStableVisibleRange(chart, lastRenderedChartDataRef.current.length);
       chart.timeScale().scrollToRealTime();
@@ -429,7 +428,36 @@ function useCandlestickChart({
     return () => {
       window.removeEventListener("resize", handleResize);
     };
-  }, [chartData, indicatorSeries]);
+  }, [chartData, indicatorSeries, seriesKey]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries) return;
+    labLayerRef.current ??= createLabTradeLayer(chart, candleSeries);
+    labLayerRef.current.update({
+      ...labLayer,
+      times: chartData.map((item) => Number(item.time)),
+    });
+  }, [chartData, labLayer]);
+
+  useEffect(() => {
+    if (shownPickRef.current === pickedTradeId) return;
+    shownPickRef.current = pickedTradeId;
+    const index = chartData.findIndex((item) => Number(item.time) === pickedTradeId);
+    if (index < 0) return;
+    chartRef.current
+      ?.timeScale()
+      .setVisibleLogicalRange({ from: index - 30, to: index + 30 });
+  }, [chartData, pickedTradeId]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !trackView) return;
+    const refresh = () => setViewVersion((version) => version + 1);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(refresh);
+    return () => chart.timeScale().unsubscribeVisibleLogicalRangeChange(refresh);
+  }, [trackView]);
 
   useEffect(() => {
     const indicatorMap = indicatorSeriesRefs.current;
@@ -442,6 +470,8 @@ function useCandlestickChart({
         chartRef.current.remove();
         chartRef.current = null;
       }
+      labLayerRef.current = null;
+      fittedRef.current = { key: "", count: 0 };
 
       candleSeriesRef.current = null;
     };

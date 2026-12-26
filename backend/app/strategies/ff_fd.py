@@ -278,14 +278,6 @@ class FfFdStrategy(BaseStrategy):
         side = str(case.metadata.get("side", "")).lower()
 
         if side == "buy":
-            if candle.high >= case.target_price:
-                return CaseCloseDecision(
-                    should_close=True,
-                    outcome=CaseOutcome.HIT,
-                    reason="target_hit_middle_band",
-                    close_price=case.target_price,
-                )
-
             if candle.low <= case.invalidation_price:
                 return CaseCloseDecision(
                     should_close=True,
@@ -293,21 +285,29 @@ class FfFdStrategy(BaseStrategy):
                     reason="invalidation_hit_pattern_low",
                     close_price=case.invalidation_price,
                 )
-        else:
-            if candle.low <= case.target_price:
+
+            if candle.high >= case.target_price:
                 return CaseCloseDecision(
                     should_close=True,
                     outcome=CaseOutcome.HIT,
                     reason="target_hit_middle_band",
                     close_price=case.target_price,
                 )
-
+        else:
             if candle.high >= case.invalidation_price:
                 return CaseCloseDecision(
                     should_close=True,
                     outcome=CaseOutcome.FAIL,
                     reason="invalidation_hit_pattern_high",
                     close_price=case.invalidation_price,
+                )
+
+            if candle.low <= case.target_price:
+                return CaseCloseDecision(
+                    should_close=True,
+                    outcome=CaseOutcome.HIT,
+                    reason="target_hit_middle_band",
+                    close_price=case.target_price,
                 )
 
         if case.timeout_at is not None and candle.close_time >= case.timeout_at:

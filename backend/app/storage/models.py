@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, Float, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.storage.database import Base
@@ -49,6 +49,22 @@ class CandleModel(Base):
         nullable=False,
         default="unknown",
     )
+
+
+class LabCandleModel(Base):
+    """Histórico longo do laboratório. Separado de `candles`, que os Stage Tests leem inteira."""
+
+    __tablename__ = "lab_candles"
+    __table_args__ = {"sqlite_with_rowid": False}
+
+    symbol: Mapped[str] = mapped_column(String(50), primary_key=True)
+    timeframe: Mapped[str] = mapped_column(String(20), primary_key=True)
+    open_time: Mapped[int] = mapped_column(Integer, primary_key=True)  # epoch em segundos UTC
+    open: Mapped[float] = mapped_column(Float, nullable=False)
+    high: Mapped[float] = mapped_column(Float, nullable=False)
+    low: Mapped[float] = mapped_column(Float, nullable=False)
+    close: Mapped[float] = mapped_column(Float, nullable=False)
+    volume: Mapped[float] = mapped_column(Float, nullable=False)
 
 
 class StrategyRunModel(Base):
@@ -164,6 +180,37 @@ class StrategyMetricsModel(Base):
 
 
 # Compatibilidade com imports antigos do projeto
+class SimulationSessionModel(Base):
+    __tablename__ = "simulation_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    strategy_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(50), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(20), nullable=False)
+    side: Mapped[str] = mapped_column(String(10), nullable=False)
+    score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    trigger_open_time: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    entry_price: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    stop_price: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    target_price: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    timeout_bars: Mapped[int] = mapped_column(Integer, nullable=False, default=20)
+
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    bars: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_candle_open_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    close_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    close_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
+    mfe: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False, default=0)
+    mae: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False, default=0)
+    r_multiple: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
+
+    context_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+
+
 Candle = CandleModel
 StrategyRun = StrategyRunModel
 StrategyCase = StrategyCaseModel

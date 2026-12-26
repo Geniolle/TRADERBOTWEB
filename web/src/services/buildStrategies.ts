@@ -45,6 +45,39 @@ function formatPercentValue(value: number | null): string {
   })}%`;
 }
 
+function evaluatePullbackTouch(
+  input: MarketStrategyInput,
+  side: "buy" | "sell",
+): { touched: boolean; rejected: boolean } {
+  const { ema9, ema21, recentCandles } = input;
+  if (ema9 == null || ema21 == null || !recentCandles?.length) {
+    return { touched: false, rejected: false };
+  }
+
+  const zoneTop = Math.max(ema9, ema21);
+  const zoneBottom = Math.min(ema9, ema21);
+  const window = recentCandles.slice(-23);
+
+  let touched = false;
+  let rejected = false;
+
+  for (const candle of window) {
+    const touchesZone = candle.high >= zoneBottom && candle.low <= zoneTop;
+    if (!touchesZone) continue;
+    touched = true;
+
+    // Mesma regra de rejeição do overlay do gráfico (useChartDerivedData).
+    const isRejection =
+      side === "buy"
+        ? candle.close >= zoneTop || candle.close > candle.open
+        : candle.close <= zoneBottom || candle.close < candle.open;
+
+    if (isRejection) rejected = true;
+  }
+
+  return { touched, rejected };
+}
+
 function buildPullbackStrategy(input: MarketStrategyInput): StrategyCard {
   const trend = (input.trendLabel || "").toLowerCase();
   const cloud = (input.cloudBiasLabel || "").toLowerCase();
@@ -56,7 +89,6 @@ function buildPullbackStrategy(input: MarketStrategyInput): StrategyCard {
   const ema21 = input.ema21;
   const rsi = input.rsiValue;
   const adx = input.adxValue;
-  const macdHistogram = input.macdHistogram;
 
   const bullishTrend = trend.includes("alta");
   const bearishTrend = trend.includes("baixa");
@@ -74,6 +106,7 @@ function buildPullbackStrategy(input: MarketStrategyInput): StrategyCard {
   const distToEma21 = calcDistancePercent(currentPrice, ema21);
 
   let score = 0;
+  let pullbackTouched = false;
   let direction: StrategyCard["direction"] = "neutral";
   let summary =
     "O mercado ainda não oferece contexto direcional suficientemente limpo para um pullback forte.";
@@ -88,28 +121,27 @@ function buildPullbackStrategy(input: MarketStrategyInput): StrategyCard {
 
   if (bullishTrend) {
     direction = "buy";
-    score += 22;
-    if (aboveCloud) score += 14;
-    if (aboveEma9) score += 10;
-    if (aboveEma21) score += 10;
+    const pb = evaluatePullbackTouch(input, "buy");
+    pullbackTouched = pb.touched;
 
-    if (rsi != null && rsi >= 50 && rsi <= 62) score += 15;
-    else if (rsi != null && rsi >= 46 && rsi < 50) score += 7;
+    if (ema9 != null && ema21 != null && ema9 > ema21) score += 10;
+    if (aboveCloud) score += 10;
+
+    if (pb.touched) score += 25;
+    if (pb.rejected) score += 20;
+
+    if (rsi != null && rsi >= 50 && rsi <= 62) score += 10;
+    else if (rsi != null && rsi >= 46 && rsi < 50) score += 5;
     else if (rsi != null && rsi > 68) score -= 10;
 
-    if (adx != null && adx >= 18 && adx <= 30) score += 10;
+    if (adx != null && adx >= 18 && adx <= 30) score += 5;
     else if (adx != null && adx < 15) score -= 8;
     else if (adx != null && adx > 35) score -= 5;
 
     if (macdBias.includes("compr")) score += 10;
-    if (macdHistogram != null && macdHistogram > 0) score += 5;
     if (macdBias.includes("vend")) score -= 12;
 
-    if (distToEma9 != null && Math.abs(distToEma9) <= 0.08) score += 7;
-    if (distToEma21 != null && Math.abs(distToEma21) <= 0.12) score += 7;
-    if (distToEma21 != null && Math.abs(distToEma21) > 0.25) score -= 10;
-
-    if (volume.includes("inconclusivo")) score -= 6;
+    if (volume.includes("inconclusivo")) score -= 5;
 
     summary =
       "Compra em recuo até as médias, aproveitando o retorno técnico dentro de um contexto comprador.";
@@ -124,28 +156,27 @@ function buildPullbackStrategy(input: MarketStrategyInput): StrategyCard {
       "O preço mantém-se acima das médias e o pullback tende a funcionar melhor quando o mercado respira sem perder o contexto de alta.";
   } else if (bearishTrend) {
     direction = "sell";
-    score += 22;
-    if (belowCloud) score += 14;
-    if (belowEma9) score += 10;
-    if (belowEma21) score += 10;
+    const pb = evaluatePullbackTouch(input, "sell");
+    pullbackTouched = pb.touched;
 
-    if (rsi != null && rsi >= 38 && rsi <= 50) score += 15;
-    else if (rsi != null && rsi > 50 && rsi <= 56) score += 7;
+    if (ema9 != null && ema21 != null && ema9 < ema21) score += 10;
+    if (belowCloud) score += 10;
+
+    if (pb.touched) score += 25;
+    if (pb.rejected) score += 20;
+
+    if (rsi != null && rsi >= 38 && rsi <= 50) score += 10;
+    else if (rsi != null && rsi > 50 && rsi <= 54) score += 5;
     else if (rsi != null && rsi < 35) score -= 10;
 
-    if (adx != null && adx >= 18 && adx <= 30) score += 10;
+    if (adx != null && adx >= 18 && adx <= 30) score += 5;
     else if (adx != null && adx < 15) score -= 8;
     else if (adx != null && adx > 35) score -= 5;
 
     if (macdBias.includes("vend")) score += 10;
-    if (macdHistogram != null && macdHistogram < 0) score += 5;
     if (macdBias.includes("compr")) score -= 12;
 
-    if (distToEma9 != null && Math.abs(distToEma9) <= 0.08) score += 7;
-    if (distToEma21 != null && Math.abs(distToEma21) <= 0.12) score += 7;
-    if (distToEma21 != null && Math.abs(distToEma21) > 0.25) score -= 10;
-
-    if (volume.includes("inconclusivo")) score -= 6;
+    if (volume.includes("inconclusivo")) score -= 5;
 
     summary =
       "Venda em repique até as médias, aproveitando o retorno técnico dentro de um contexto vendedor.";
@@ -174,6 +205,11 @@ function buildPullbackStrategy(input: MarketStrategyInput): StrategyCard {
     invalidation = "Continuação da lateralização sem direção dominante.";
     rationale =
       "Neste estado, o card serve mais como radar de preparação do que como sinal operacional.";
+  }
+
+  // Sem toque na zona EMA 9/21 não existe pullback: o score fica no máximo em 'observação'.
+  if ((bullishTrend || bearishTrend) && !pullbackTouched) {
+    score = Math.min(score, 54);
   }
 
   score = roundScore(score);
