@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     binance_api_key: str = Field(default="")
     binance_api_secret: str = Field(default="")
     binance_base_url: str = Field(default="https://api.binance.com")
+    lab_sync_enabled: bool = Field(default=True)
     binance_trading_api_key: str = Field(default="")
     binance_trading_api_secret: str = Field(default="")
     binance_trading_base_url: str = Field(default="https://testnet.binance.vision")

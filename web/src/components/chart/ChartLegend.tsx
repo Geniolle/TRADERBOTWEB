@@ -1,43 +1,66 @@
-// C:\TraderBotWeb\web\src\components\chart\ChartLegend.tsx
+// web/src/components/chart/ChartLegend.tsx
+
+import { LAB_COLORS } from "../../utils/labFormat";
 
 type ChartLegendProps = {
-  legendCloseColor: string;
-  showStrategyOverlays: boolean;
+  showDetails: boolean;
+  onToggleDetails: () => void;
 };
 
-function ChartLegend({
-  legendCloseColor,
-  showStrategyOverlays,
-}: ChartLegendProps) {
+const ITEMS = [
+  { color: LAB_COLORS.entry, text: "Seta azul: ordem executada" },
+  { color: LAB_COLORS.waiting, text: "Ponto laranja: gatilho" },
+  { color: LAB_COLORS.gain, text: "Verde: alvo ou ganho" },
+  { color: LAB_COLORS.loss, text: "Vermelho: stop ou perda" },
+];
+
+function ChartLegend({ showDetails, onToggleDetails }: ChartLegendProps) {
   return (
     <div
       style={{
         display: "flex",
-        gap: 12,
+        gap: 16,
         flexWrap: "wrap",
+        alignItems: "center",
         marginTop: 14,
         fontSize: 12,
-        justifyContent: "center",
+        color: "#475569",
       }}
     >
-      <span>
-        <strong>Legenda:</strong>
-      </span>
-
-      {showStrategyOverlays ? (
-        <>
-          <span style={{ color: "#0f172a" }}>Linha escura = Impulso</span>
-          <span style={{ color: "#2563eb" }}>Zona azul = M9 / M21</span>
-          <span style={{ color: "#2563eb" }}>Círculo azul = Trigger</span>
-          <span style={{ color: "#16a34a" }}>Caixa verde = Alvo</span>
-          <span style={{ color: "#dc2626" }}>Caixa vermelha = Invalidação</span>
-          <span style={{ color: legendCloseColor }}>Overlay real do case = prioridade secundária</span>
-        </>
-      ) : (
-        <span style={{ color: "#475569" }}>
-          Sem overlays estratégicos para a estratégia selecionada.
+      {ITEMS.map((item) => (
+        <span key={item.text}>
+          <span
+            aria-hidden
+            style={{
+              display: "inline-block",
+              width: 8,
+              height: 8,
+              borderRadius: "50%",
+              background: item.color,
+              marginRight: 6,
+            }}
+          />
+          {item.text}
         </span>
-      )}
+      ))}
+      <button
+        type="button"
+        aria-pressed={showDetails}
+        onClick={onToggleDetails}
+        style={{
+          marginLeft: "auto",
+          padding: "6px 12px",
+          borderRadius: 8,
+          border: `1px solid ${showDetails ? "#818cf8" : "#cbd5e1"}`,
+          background: showDetails ? "#eef2ff" : "#ffffff",
+          color: "#0f172a",
+          fontSize: 12,
+          fontWeight: 600,
+          cursor: "pointer",
+        }}
+      >
+        Detalhes
+      </button>
     </div>
   );
 }

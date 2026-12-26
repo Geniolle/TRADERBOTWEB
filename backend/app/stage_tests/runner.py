@@ -976,29 +976,8 @@ def main() -> None:
     for index in range(max(warmup, 0), len(candles)):
         candle = candles[index]
 
-        try:
-            trigger_decision = strategy_impl.check_trigger(
-                candles=candles,
-                index=index,
-                config=config,
-            )
-        except Exception as exc:
-            print(f"ERRO_TRIGGER           : index={index} | erro={exc}")
-            continue
-
-        if decision_is_triggered(trigger_decision):
-            trigger_count += 1
-            try:
-                new_case = strategy_impl.create_case(
-                    candles=candles,
-                    index=index,
-                    config=config,
-                    run=run,
-                )
-                open_cases.append(new_case)
-            except Exception as exc:
-                print(f"ERRO_CREATE_CASE       : index={index} | erro={exc}")
-
+        # Primeiro os casos já abertos. O caso novo entra no fechamento desta vela,
+        # então só a próxima vela pode atingir alvo ou stop.
         still_open_cases: list[Any] = []
 
         for case in open_cases:
@@ -1040,6 +1019,29 @@ def main() -> None:
                 still_open_cases.append(updated_case)
 
         open_cases = still_open_cases
+
+        try:
+            trigger_decision = strategy_impl.check_trigger(
+                candles=candles,
+                index=index,
+                config=config,
+            )
+        except Exception as exc:
+            print(f"ERRO_TRIGGER           : index={index} | erro={exc}")
+            continue
+
+        if decision_is_triggered(trigger_decision):
+            trigger_count += 1
+            try:
+                new_case = strategy_impl.create_case(
+                    candles=candles,
+                    index=index,
+                    config=config,
+                    run=run,
+                )
+                open_cases.append(new_case)
+            except Exception as exc:
+                print(f"ERRO_CREATE_CASE       : index={index} | erro={exc}")
 
     hit_count = 0
     fail_count = 0

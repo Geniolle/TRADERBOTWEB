@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, Float, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.storage.database import Base
@@ -49,6 +49,22 @@ class CandleModel(Base):
         nullable=False,
         default="unknown",
     )
+
+
+class LabCandleModel(Base):
+    """Histórico longo do laboratório. Separado de `candles`, que os Stage Tests leem inteira."""
+
+    __tablename__ = "lab_candles"
+    __table_args__ = {"sqlite_with_rowid": False}
+
+    symbol: Mapped[str] = mapped_column(String(50), primary_key=True)
+    timeframe: Mapped[str] = mapped_column(String(20), primary_key=True)
+    open_time: Mapped[int] = mapped_column(Integer, primary_key=True)  # epoch em segundos UTC
+    open: Mapped[float] = mapped_column(Float, nullable=False)
+    high: Mapped[float] = mapped_column(Float, nullable=False)
+    low: Mapped[float] = mapped_column(Float, nullable=False)
+    close: Mapped[float] = mapped_column(Float, nullable=False)
+    volume: Mapped[float] = mapped_column(Float, nullable=False)
 
 
 class StrategyRunModel(Base):

@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from sqlalchemy import inspect
 from app.api.v1.router import api_router
 from app.core.logging import get_logger, setup_logging
 from app.core.settings import get_settings
+from app.lab.sync import run_sync_loop
 from app.services.simulation_service import advance_open_sessions
 from app.storage.database import Base, SessionLocal, engine
 
@@ -122,6 +124,10 @@ def on_startup() -> None:
         logger.info("Database tables: %s", ", ".join(table_names) if table_names else "(none)")
     except Exception as exc:
         logger.exception("Failed to inspect database tables: %s", exc)
+
+    # Depois do create_all: a sincronização escreve em lab_candles.
+    if settings.lab_sync_enabled:
+        threading.Thread(target=run_sync_loop, name="lab-sync", daemon=True).start()
 
 
 @app.get("/health", tags=["health"])
