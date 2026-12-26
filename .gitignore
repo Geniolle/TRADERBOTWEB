@@ -40,3 +40,9 @@ data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Generated (added by audit)
+__pycache__/
+*.pyc
+node_modules/
+*.db
