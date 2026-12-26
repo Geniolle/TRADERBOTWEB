@@ -203,6 +203,16 @@ def test_api_report_trades_and_chart(database):
     times = [candle["time"] for candle in chart["candles"]]
     assert chart["trade"]["trigger_time"] in times and chart["trade"]["exit_time"] in times
     assert chart["exit_features"]["rsi"] is not None
+    evolution = chart["evolution"]
+    trade = chart["trade"]
+    assert [evolution[0]["time"], evolution[-1]["time"]] == [trade["trigger_time"], trade["exit_time"]]
+    assert all(b["time"] - a["time"] == 300 for a, b in zip(evolution, evolution[1:]))
+    assert evolution[0]["features"]["adx"] == trade["features"]["adx"]
+    assert evolution[-1]["features"] == chart["exit_features"]
+    close = next(item["close"] for item in chart["candles"] if item["time"] == trade["trigger_time"])
+    side = 1 if trade["side"] == "buy" else -1
+    expected = side * (close - trade["entry"]) / abs(trade["entry"] - trade["stop"])
+    assert evolution[0]["close_r"] == pytest.approx(expected, abs=0.01)
 
     assert client.get("/lab/live", params={**query, "symbol": "SOL/USDT"}).json()["available"] is False
     assert client.get("/lab/report", params={**query, "filters": "nada"}).status_code == 422

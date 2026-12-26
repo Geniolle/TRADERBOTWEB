@@ -198,9 +198,13 @@ export type LabCandle = {
   ema200: number | null;
 };
 
+/** Uma vela entre o gatilho e a saída. close_r: distância do fechamento até a entrada. */
+export type LabEvolutionStep = { time: number; close_r: number; features: LabFeatures };
+
 export type LabTradeChart = {
   trade: LabTrade;
   exit_features: LabFeatures | null;
+  evolution: LabEvolutionStep[];
   candles: LabCandle[];
 };
 

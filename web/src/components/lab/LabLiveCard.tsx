@@ -1,12 +1,19 @@
+import { useState } from "react";
+
 import type { LabLive, LabStrategy, LabTrade } from "../../services/labApi";
 import {
   STATUS_LABEL,
   formatLabDateTime,
+  formatNumber,
   formatR,
   statusColor,
 } from "../../utils/labFormat";
 import { formatChartPrice } from "../chart/utils/chartFormatters";
-import { button, card, control, hint, left, table, td, th, title } from "./labStyles";
+import LabTradeModal from "./LabTradeModal";
+import { MIN_STOP_PERCENT, shouldAvoid, stopPercent } from "./entryWarning";
+import { badge, button, card, control, hint, left, table, td, th, title } from "./labStyles";
+
+const rowButton = { height: 30, padding: "0 7px", fontSize: 12 };
 
 function describe(trade: LabTrade): string {
   const side = trade.side === "buy" ? "Compra" : "Venda";
@@ -26,12 +33,16 @@ function describe(trade: LabTrade): string {
 export default function LabLiveCard({
   live,
   error,
+  symbol,
+  timeframe,
   strategies,
   strategy,
   onStrategy,
   focusId,
   onFocus,
 }: {
+  symbol: string;
+  timeframe: string;
   live: LabLive | null;
   error: string;
   strategies: LabStrategy[];
@@ -40,6 +51,7 @@ export default function LabLiveCard({
   focusId: number | null;
   onFocus: (id: number) => void;
 }) {
+  const [openTrade, setOpenTrade] = useState<number | null>(null);
   const trades = [...(live?.trades ?? [])].reverse();
   const latest = trades[0];
 
@@ -115,22 +127,39 @@ export default function LabLiveCard({
                       }}
                     />
                     {STATUS_LABEL[trade.status]}
+                    {shouldAvoid(strategy, trade) && (
+                      <div style={{ marginTop: 4 }}>
+                        <span style={badge("#991b1b", "#fee2e2")}>Não entrar</span>
+                      </div>
+                    )}
                   </td>
                   <td style={{ ...td, textAlign: "left" }}>
                     {trade.fill_time === null ? "Não" : formatLabDateTime(trade.fill_time)}
                   </td>
                   <td style={td}>{formatChartPrice(trade.entry)}</td>
-                  <td style={td}>{formatChartPrice(trade.stop)}</td>
+                  <td style={td}>
+                    {formatChartPrice(trade.stop)}
+                    <div style={{ fontSize: 12, color: "#475569" }}>
+                      a {formatNumber(stopPercent(trade), 2)}%
+                    </div>
+                  </td>
                   <td style={td}>{formatChartPrice(trade.target)}</td>
                   <td style={td}>{formatR(trade.net_r)}</td>
                   <td style={td}>
                     <button
                       type="button"
                       aria-pressed={focusId === trade.id}
-                      style={{ ...button(focusId === trade.id), height: 30 }}
+                      style={{ ...button(focusId === trade.id), ...rowButton }}
                       onClick={() => onFocus(trade.id)}
                     >
                       Mostrar
+                    </button>{" "}
+                    <button
+                      type="button"
+                      style={{ ...button(), ...rowButton }}
+                      onClick={() => setOpenTrade(trade.id)}
+                    >
+                      Indicadores
                     </button>
                   </td>
                 </tr>
@@ -138,6 +167,21 @@ export default function LabLiveCard({
             </tbody>
           </table>
         </div>
+      )}
+      {trades.slice(0, 8).some((trade) => shouldAvoid(strategy, trade)) && (
+        <p style={{ ...hint, margin: "12px 0 0" }}>
+          <strong>Não entrar:</strong> o stop está a menos de{" "}
+          {formatNumber(MIN_STOP_PERCENT, 1)}% da entrada e as taxas pesam demais. Sem o
+          aviso, a operação também não é garantida: em 12 meses, o pullback com stop maior
+          ainda perdeu depois das taxas.
+        </p>
+      )}
+      {openTrade !== null && (
+        <LabTradeModal
+          id={openTrade}
+          query={{ symbol, timeframe, strategy }}
+          onClose={() => setOpenTrade(null)}
+        />
       )}
     </section>
   );

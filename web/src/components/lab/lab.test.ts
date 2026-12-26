@@ -9,6 +9,8 @@ import type {
 } from "../../services/labApi";
 import { formatR } from "../../utils/labFormat";
 import { buildTradeMarkers } from "../chart/labTradeLayer";
+import { shouldAvoid } from "./entryWarning";
+import { firstAgainst } from "./evolution";
 import { indicatorBadge } from "./indicatorBadge";
 import { labVerdict } from "./labVerdict";
 import { readSensitivity, riskPerTrade } from "./robustness";
@@ -50,6 +52,25 @@ it("avisa na própria etiqueta quando o indicador melhora mas ainda perde", () =
     "Melhora, mas ainda perde",
   );
   expect(indicatorBadge({ ...row, profitable: true }).text).toBe("Aprovado");
+});
+
+it("acha a vela em que cada indicador virou contra", () => {
+  const step = (time: number, side_rsi: number | null, macd_favor: number) => ({
+    time,
+    close_r: 0,
+    features: { side_rsi, macd_favor },
+  });
+  const steps = [step(300, null, -1), step(600, 50, 2), step(900, 49.9, -3)];
+  expect(firstAgainst(steps, "side_rsi")).toBe(900);
+  expect(firstAgainst(steps, "macd_favor")).toBe(300);
+  expect(firstAgainst(steps.slice(0, 2), "side_rsi")).toBeNull();
+});
+
+it("avisa para não entrar só no pullback com stop curto", () => {
+  expect(shouldAvoid("pullback", { entry: 1000, stop: 995.1 })).toBe(true);
+  expect(shouldAvoid("pullback", { entry: 1000, stop: 1004.9 })).toBe(true);
+  expect(shouldAvoid("pullback", { entry: 1000, stop: 995 })).toBe(false);
+  expect(shouldAvoid("ema_cross", { entry: 1000, stop: 999 })).toBe(false);
 });
 
 describe("buildTradeMarkers", () => {

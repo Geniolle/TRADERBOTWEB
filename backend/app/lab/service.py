@@ -236,13 +236,21 @@ def trade_chart(symbol: str, timeframe: str, strategy: str, params: Params, trad
     end_time = trade["exit_time"] or times[-1]
     first = max(0, times.index(trade_id) - CHART_MARGIN)
     last = min(len(c), first + CHART_MARGIN + (end_time - trade_id) // step + CHART_MARGIN // 2)
-    exit_features = None
-    if trade["exit_time"] is not None:
-        side = 1 if trade["side"] == "buy" else -1
-        exit_features = features_at(market, times.index(trade["exit_time"]), side)
+    side = 1 if trade["side"] == "buy" else -1
+    risk = abs(trade["entry"] - trade["stop"])
+    # Vela a vela, do gatilho até a saída (ou até a última vela, se ainda não saiu).
+    evolution = [
+        {
+            "time": times[i],
+            "close_r": round(side * (c.close[i] - trade["entry"]) / risk, 2),
+            "features": features_at(market, i, side),
+        }
+        for i in range(times.index(trade_id), times.index(end_time) + 1)
+    ]
     return {
         "trade": {**trade, "reading": analysis.explain(trade)},
-        "exit_features": exit_features,
+        "exit_features": evolution[-1]["features"] if trade["exit_time"] is not None else None,
+        "evolution": evolution,
         "candles": [
             {
                 "time": times[i], "open": c.open[i], "high": c.high[i], "low": c.low[i], "close": c.close[i],
