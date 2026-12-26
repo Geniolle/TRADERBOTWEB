@@ -1,4 +1,4 @@
-"""Mantém 12 meses de velas fechadas da Binance para o laboratório."""
+"""Mantém o histórico de velas fechadas da Binance para o laboratório."""
 
 from __future__ import annotations
 
@@ -15,8 +15,14 @@ from app.storage.models import LabCandleModel
 logger = get_logger(__name__)
 
 SYMBOLS = ("BTC/USDT", "ETH/USDT")
-TIMEFRAMES = {"5m": 300, "15m": 900, "1h": 3600}
-HISTORY_SECONDS = 365 * 86400
+TIMEFRAMES = {
+    "1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400,
+}
+# Tempos curtos: menos dias, porque a série inteira é recalculada a cada vela nova.
+# Tempos longos: mais anos, senão sobram poucas operações para medir.
+HISTORY_DAYS = {
+    "1m": 90, "3m": 180, "5m": 365, "15m": 365, "30m": 365, "1h": 365, "4h": 4 * 365, "1d": 10 * 365,
+}
 CLOSE_MARGIN_SECONDS = 2
 POLL_SECONDS = 10
 
@@ -55,7 +61,7 @@ def sync_series(provider: BinanceProvider, symbol: str, timeframe: str) -> int:
     now = time.time()
     step = TIMEFRAMES[timeframe]
     last = last_open_time(symbol, timeframe)
-    start = last + step if last is not None else int(now) - HISTORY_SECONDS
+    start = last + step if last is not None else int(now) - HISTORY_DAYS[timeframe] * 86400
     if start + step + CLOSE_MARGIN_SECONDS > now:
         return 0
 

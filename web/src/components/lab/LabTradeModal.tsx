@@ -16,8 +16,8 @@ import {
 } from "../../services/labApi";
 import {
   STATUS_LABEL,
+  formatAxisTick,
   formatLabDateTime,
-  formatLabTime,
   formatNumber,
   formatR,
 } from "../../utils/labFormat";
@@ -60,7 +60,8 @@ function Chart({ data, details }: { data: LabTradeChart; details: boolean }) {
       timeScale: {
         borderColor: "#dbe2ea",
         timeVisible: true,
-        tickMarkFormatter: (time: Time) => formatLabTime(Number(time)),
+        tickMarkFormatter: (time: Time, type: number) =>
+          formatAxisTick(Number(time), type),
       },
       localization: {
         locale: "pt-BR",

@@ -36,7 +36,12 @@ _robustness: OrderedDict[tuple, dict] = OrderedDict()
 _MAX_ROBUSTNESS = 50
 
 
+# Resumo por estratégia e tempo. Vale por um dia: meses de dados não mudam com uma vela.
+_compare: dict[tuple[str, str, str], tuple[int, dict]] = {}
+
+
 def clear_cache() -> None:
+    _compare.clear()
     with _robustness_lock:
         _robustness.clear()
     with _lock:
@@ -62,7 +67,7 @@ def _load(symbol: str, timeframe: str) -> Candles:
 
 def _market(symbol: str, timeframe: str) -> Market:
     if symbol not in SYMBOLS or timeframe not in TIMEFRAMES:
-        raise LabError("O laboratório tem histórico de BTC/USDT e ETH/USDT em 5m, 15m e 1h.")
+        raise LabError("O laboratório só tem histórico de BTC/USDT e ETH/USDT, de 1m a 1d.")
     latest = last_open_time(symbol, timeframe)
     cached = _markets.get((symbol, timeframe))
     if cached is not None and latest is not None and cached.candles.time[-1] == latest:
@@ -278,19 +283,33 @@ def live(symbol: str, timeframe: str, strategy: str) -> dict:
 def compare(symbol: str) -> list[dict]:
     """Todas as estratégias em todos os tempos, com os parâmetros padrão."""
     rows = []
+    name = normalize_symbol(symbol)
     for timeframe in TIMEFRAMES:
+        day = (last_open_time(name, timeframe) or 0) // 86400
         for strategy in STRATEGIES.values():
-            market, setups = _setups(normalize_symbol(symbol), timeframe, strategy.key, Params())
+            saved = _compare.get((name, timeframe, strategy.key))
+            if saved is not None and saved[0] == day:
+                rows.append(saved[1])
+                continue
+            try:
+                market, setups = _setups(name, timeframe, strategy.key, Params())
+            except LabError:
+                if name not in SYMBOLS:
+                    raise
+                break  # histórico deste tempo ainda baixando: mostra os outros
             trades = pick_trades(setups, [])
             train, test = analysis.split(trades, _split_time(market))
             total = analysis.summarize(trades)
-            rows.append({
+            row = {
                 "strategy": strategy.key, "name": strategy.name, "timeframe": timeframe,
                 "closed": total["closed"], "hit_rate": total["hit_rate"],
+                "positive_rate": total["positive_rate"], "maybe_luck": total["maybe_luck"],
                 "timeouts": total["timeouts"], "ambiguous": total["ambiguous"],
                 "average_gross_r": total["average_gross_r"], "average_fee_r": total["average_fee_r"],
                 "average_net_r": total["average_net_r"],
                 "train_net_r": analysis.summarize(train)["average_net_r"],
                 "test_net_r": analysis.summarize(test)["average_net_r"],
-            })
+            }
+            _compare[(name, timeframe, strategy.key)] = (day, row)
+            rows.append(row)
     return rows

@@ -1,18 +1,30 @@
 import { useState } from "react";
 
-import type { LabLive, LabStrategy, LabTrade } from "../../services/labApi";
+import useLabQuery from "../../hooks/useLabQuery";
+import {
+  labPath,
+  type LabCompareRow,
+  type LabLive,
+  type LabStrategy,
+  type LabTrade,
+} from "../../services/labApi";
 import {
   STATUS_LABEL,
   formatLabDateTime,
   formatNumber,
+  formatPercent,
   formatR,
   statusColor,
 } from "../../utils/labFormat";
 import { formatChartPrice } from "../chart/utils/chartFormatters";
+import { bestTimeframe, isSolid } from "./bestTimeframe";
 import LabTradeModal from "./LabTradeModal";
 import { avoidReasons, distancePercent, warningNote } from "./entryWarning";
 import { badge, button, card, control, hint, left, table, td, th, title } from "./labStyles";
 
+// São dez colunas: menos respiro que as outras tabelas para caber no cartão.
+const cell = { ...td, padding: "8px 6px" };
+const head = { ...th, padding: "8px 6px" };
 const rowButton = { height: 30, padding: "0 7px", fontSize: 12 };
 
 function describe(trade: LabTrade): string {
@@ -28,6 +40,28 @@ function describe(trade: LabTrade): string {
     return `Última ordem (${side.toLowerCase()}) não foi executada. ${trade.reading.path}`;
   }
   return `Última operação (${side.toLowerCase()}): ${STATUS_LABEL[trade.status].toLowerCase()}, ${formatR(trade.net_r)} com taxas. ${trade.reading.path}`;
+}
+
+function describeTimeframe(
+  rows: LabCompareRow[],
+  strategy: string,
+  timeframe: string,
+): string {
+  const row = rows.find(
+    (item) => item.strategy === strategy && item.timeframe === timeframe,
+  );
+  if (!row) return "";
+  const now = `No histórico de ${timeframe}, ${formatPercent(row.positive_rate)} de ${formatNumber(row.closed)} operações deram lucro, com média de ${formatR(row.average_net_r)} já com taxas.`;
+  const best = bestTimeframe(rows, strategy);
+  if (!best) return now;
+  const name =
+    (best.average_net_r ?? 0) > 0
+      ? "O melhor tempo desta estratégia"
+      : "O tempo em que esta estratégia perde menos";
+  const doubt =
+    (best.average_net_r ?? 0) > 0 && !isSolid(best) ? " O ganho ainda pode ser acaso." : "";
+  if (best.timeframe === timeframe) return `${now} ${name} é este.${doubt}`;
+  return `${now} ${name} é ${best.timeframe}: ${formatPercent(best.positive_rate)} e ${formatR(best.average_net_r)}.${doubt}`;
 }
 
 export default function LabLiveCard({
@@ -52,6 +86,10 @@ export default function LabLiveCard({
   onFocus: (id: number) => void;
 }) {
   const [openTrade, setOpenTrade] = useState<number | null>(null);
+  const { data: compare } = useLabQuery<LabCompareRow[]>(
+    live?.available ? labPath("/compare", { symbol }) : null,
+  );
+  const timeframeNote = describeTimeframe(compare ?? [], strategy, timeframe);
   const trades = [...(live?.trades ?? [])].reverse();
   const latest = trades[0];
 
@@ -74,7 +112,7 @@ export default function LabLiveCard({
           </select>
         </label>
         <a href="/laboratorio" style={{ fontSize: 13, color: "#1d4ed8" }}>
-          Ver 12 meses no Laboratório
+          Ver o histórico no Laboratório
         </a>
       </div>
       {error && (
@@ -84,37 +122,38 @@ export default function LabLiveCard({
       )}
       {live && !live.available && (
         <p style={hint}>
-          O laboratório acompanha BTC/USDT e ETH/USDT em 5m, 15m e 1h. Escolha um deles para
-          ver as operações aqui.
+          O laboratório acompanha BTC/USDT e ETH/USDT. Escolha um deles para ver as
+          operações aqui.
         </p>
       )}
       {latest && <p style={hint}>{describe(latest)}</p>}
+      {timeframeNote && <p style={hint}>{timeframeNote}</p>}
       {trades.length > 0 && (
         <div style={{ overflowX: "auto" }}>
           <table style={table}>
             <thead>
               <tr>
-                <th style={{ ...th, ...left }}>Gatilho</th>
-                <th style={{ ...th, ...left }}>Lado</th>
-                <th style={{ ...th, ...left }}>Situação</th>
-                <th style={{ ...th, ...left }}>Executou</th>
-                <th style={th}>Entrada</th>
-                <th style={th}>Stop</th>
-                <th style={th}>Alvo</th>
-                <th style={th}>Final</th>
-                <th style={th} />
+                <th style={{ ...head, ...left }}>Gatilho</th>
+                <th style={{ ...head, ...left }}>Lado</th>
+                <th style={{ ...head, ...left }}>Situação</th>
+                <th style={{ ...head, ...left }}>Executou</th>
+                <th style={head}>Entrada</th>
+                <th style={head}>Stop</th>
+                <th style={head}>Alvo</th>
+                <th style={head}>Final</th>
+                <th style={head} />
               </tr>
             </thead>
             <tbody>
               {trades.slice(0, 8).map((trade) => (
                 <tr key={trade.id}>
-                  <td style={{ ...td, textAlign: "left" }}>
+                  <td style={{ ...cell, textAlign: "left" }}>
                     {formatLabDateTime(trade.trigger_time)}
                   </td>
-                  <td style={{ ...td, textAlign: "left" }}>
+                  <td style={{ ...cell, textAlign: "left" }}>
                     {trade.side === "buy" ? "Compra" : "Venda"}
                   </td>
-                  <td style={{ ...td, textAlign: "left" }}>
+                  <td style={{ ...cell, textAlign: "left" }}>
                     <span
                       aria-hidden
                       style={{
@@ -133,24 +172,24 @@ export default function LabLiveCard({
                       </div>
                     )}
                   </td>
-                  <td style={{ ...td, textAlign: "left" }}>
+                  <td style={{ ...cell, textAlign: "left" }}>
                     {trade.fill_time === null ? "Não" : formatLabDateTime(trade.fill_time)}
                   </td>
-                  <td style={td}>{formatChartPrice(trade.entry)}</td>
-                  <td style={td}>
+                  <td style={cell}>{formatChartPrice(trade.entry)}</td>
+                  <td style={cell}>
                     {formatChartPrice(trade.stop)}
                     <div style={{ fontSize: 12, color: "#475569" }}>
                       a {formatNumber(distancePercent(trade.entry, trade.stop), 2)}%
                     </div>
                   </td>
-                  <td style={td}>
+                  <td style={cell}>
                     {formatChartPrice(trade.target)}
                     <div style={{ fontSize: 12, color: "#475569" }}>
                       a {formatNumber(distancePercent(trade.entry, trade.target), 2)}%
                     </div>
                   </td>
-                  <td style={td}>{formatR(trade.net_r)}</td>
-                  <td style={td}>
+                  <td style={cell}>{formatR(trade.net_r)}</td>
+                  <td style={cell}>
                     <button
                       type="button"
                       aria-pressed={focusId === trade.id}
