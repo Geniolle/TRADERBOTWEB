@@ -12,6 +12,11 @@ from app.models.domain.candle import Candle
 from app.providers.factory import MarketDataProviderFactory
 from app.providers.twelvedata import ProviderQuotaExceededError
 from app.services.candle_sync import CandleSyncService
+from app.services.live_strategy_state import (
+    LIVE_STATE_WINDOW,
+    build_state_payload,
+    candle_from_dict,
+)
 from app.storage.database import SessionLocal
 from app.storage.repositories.candle_queries import CandleQueryRepository
 from app.storage.repositories.candle_repository import CandleRepository
@@ -402,6 +407,9 @@ async def websocket_feed(websocket: WebSocket) -> None:
         catalog: str | None,
     ) -> None:
         last_tick_key = ""
+        last_state_key = ""
+        current_forming_open = None
+        closed_candles = []
 
         try:
             sync_recent_closed_candles(symbol, timeframe, provider_name)
@@ -438,6 +446,21 @@ async def websocket_feed(websocket: WebSocket) -> None:
                     "provider": provider_name,
                     "candles": initial_candles,
                 },
+            }
+        )
+
+        closed_candles = [candle_from_dict(row) for row in initial_candles[-LIVE_STATE_WINDOW:]]
+        await websocket.send_json(
+            {
+                "event": "strategy_state",
+                "data": build_state_payload(
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    provider=provider_name,
+                    closed_candles=closed_candles,
+                    tick=None,
+                    timedelta_=timeframe_to_timedelta(timeframe),
+                ),
             }
         )
 
@@ -538,6 +561,44 @@ async def websocket_feed(websocket: WebSocket) -> None:
                             "data": tick,
                         }
                     )
+
+                    if tick["open_time"] != current_forming_open:
+                        # A new bar started, so the previous one has closed: reload closed bars.
+                        current_forming_open = tick["open_time"]
+                        try:
+                            sync_recent_closed_candles(symbol, timeframe, provider_name)
+                            reloaded = load_initial_candles(symbol, timeframe, provider_name)
+                            closed_candles = [
+                                candle_from_dict(row) for row in reloaded[-LIVE_STATE_WINDOW:]
+                            ]
+                        except Exception as exc:
+                            await emit_provider_error(
+                                websocket=websocket,
+                                message=f"Falha ao recarregar candles fechados para estado ao vivo: {exc}",
+                                symbol=symbol,
+                                timeframe=timeframe,
+                                provider_name=provider_name,
+                            )
+
+                    state_payload = build_state_payload(
+                        symbol=symbol,
+                        timeframe=timeframe,
+                        provider=provider_name,
+                        closed_candles=closed_candles,
+                        tick=tick,
+                        timedelta_=timeframe_to_timedelta(timeframe),
+                    )
+                    state_key = json.dumps(state_payload["states"], sort_keys=True) + str(
+                        state_payload["forming_open_time"]
+                    )
+                    if state_key != last_state_key:
+                        last_state_key = state_key
+                        await websocket.send_json(
+                            {
+                                "event": "strategy_state",
+                                "data": state_payload,
+                            }
+                        )
 
             await asyncio.sleep(5)
 

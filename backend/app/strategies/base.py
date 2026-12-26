@@ -6,10 +6,24 @@ from app.models.domain.strategy_config import StrategyConfig
 from app.models.domain.strategy_definition import StrategyDefinition
 from app.models.domain.strategy_run import StrategyRun
 from app.strategies.decisions import CaseCloseDecision, TriggerDecision
+from app.strategies.live_state import LiveStrategyState
 
 
 class BaseStrategy(ABC):
     definition: StrategyDefinition
+
+    def evaluate_state(
+        self,
+        candles: list[Candle],
+        config: StrategyConfig,
+        *,
+        forming: bool,
+    ) -> LiveStrategyState:
+        """Live state of the setup. Strategies without live support stay idle."""
+        return LiveStrategyState(
+            strategy_key=self.definition.key,
+            reason="live_state_not_supported",
+        )
 
     @abstractmethod
     def warmup_period(self, config: StrategyConfig) -> int:

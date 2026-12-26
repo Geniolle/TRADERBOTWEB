@@ -11,6 +11,7 @@ from app.models.domain.strategy_definition import StrategyDefinition
 from app.models.domain.strategy_run import StrategyRun
 from app.services.case_snapshot import build_case_metadata_snapshot
 from app.strategies.base import BaseStrategy
+from app.strategies.live_state import LiveStrategyState, bollinger_reentry_state
 from app.strategies.decisions import CaseCloseDecision, TriggerDecision
 
 
@@ -25,6 +26,20 @@ class FfFdStrategy(BaseStrategy):
         ),
         category=StrategyCategory.MEAN_REVERSION,
     )
+
+    def evaluate_state(
+        self,
+        candles: list[Candle],
+        config: StrategyConfig,
+        *,
+        forming: bool,
+    ) -> LiveStrategyState:
+        return bollinger_reentry_state(
+            self.definition.key,
+            candles,
+            config,
+            forming=forming,
+        )
 
     def warmup_period(self, config: StrategyConfig) -> int:
         period = int(config.parameters.get("bollinger_period", 20))
