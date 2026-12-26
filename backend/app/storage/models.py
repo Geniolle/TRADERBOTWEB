@@ -164,6 +164,37 @@ class StrategyMetricsModel(Base):
 
 
 # Compatibilidade com imports antigos do projeto
+class SimulationSessionModel(Base):
+    __tablename__ = "simulation_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    strategy_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(50), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(20), nullable=False)
+    side: Mapped[str] = mapped_column(String(10), nullable=False)
+    score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    trigger_open_time: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    entry_price: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    stop_price: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    target_price: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    timeout_bars: Mapped[int] = mapped_column(Integer, nullable=False, default=20)
+
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    bars: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_candle_open_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    close_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    close_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
+    mfe: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False, default=0)
+    mae: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False, default=0)
+    r_multiple: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
+
+    context_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+
+
 Candle = CandleModel
 StrategyRun = StrategyRunModel
 StrategyCase = StrategyCaseModel

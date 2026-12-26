@@ -33,6 +33,8 @@ import useRealtimeStrategyOrders, {
 import useBinanceTestnetOrderHistory from "../hooks/useBinanceTestnetOrderHistory";
 import useRunDetails from "../hooks/useRunDetails";
 import useStageTests from "../hooks/useStageTests";
+import { useSimulationSessions } from "../hooks/useSimulationSessions";
+import SimulationSessionsCard from "../components/simulation/SimulationSessionsCard";
 import useStrategies from "../hooks/useStrategies";
 
 type TimeframeOption = {
@@ -356,6 +358,7 @@ export default function DashboardPage() {
     candlesRefreshCount,
     candlesRefreshReason,
     lastCandleTick,
+    liveStrategyStates,
     providerErrorMessage,
     hasLoadedInitialCandles,
     lastProviderUpdateLog,
@@ -564,7 +567,7 @@ export default function DashboardPage() {
       indicatorSeries,
     });
 
-  const { feedDiagnostics, overlays, legendCloseColor } = useChartDerivedData({
+  const { feedDiagnostics, overlays, legendCloseColor, pullbackSignal } = useChartDerivedData({
     candles,
     coverageMeta,
     runDetails,
@@ -576,6 +579,8 @@ export default function DashboardPage() {
     lastCandleTick,
     marketStrategyCards,
   });
+
+  const { sessions: simulationSessions } = useSimulationSessions(pullbackSignal);
 
   const runStrategyKey = runDetails?.run?.strategy_key ?? "";
 
@@ -750,6 +755,7 @@ export default function DashboardPage() {
           heartbeatMessage={heartbeatMessage}
           candlesRefreshCount={candlesRefreshCount}
           candlesRefreshReason={candlesRefreshReason}
+          liveStrategyStates={liveStrategyStates}
           lastCandleTick={lastCandleTick}
           legendCloseColor={legendCloseColor}
           indicatorSettings={settings}
@@ -760,6 +766,8 @@ export default function DashboardPage() {
           activeIndicatorLabels={activeIndicatorLabels}
           feedDiagnostics={feedDiagnostics}
         />
+
+        <SimulationSessionsCard sessions={simulationSessions} />
 
         <RunHistoryCard
           sidebarCardStyle={mainCardStyle}

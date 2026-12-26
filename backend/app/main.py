@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +9,8 @@ from sqlalchemy import inspect
 from app.api.v1.router import api_router
 from app.core.logging import get_logger, setup_logging
 from app.core.settings import get_settings
-from app.storage.database import Base, engine
+from app.services.simulation_service import advance_open_sessions
+from app.storage.database import Base, SessionLocal, engine
 
 import app.storage.models  # noqa: F401
 
@@ -69,6 +71,31 @@ app.add_middleware(
 )
 
 app.include_router(api_router)
+
+
+SIMULATION_MONITOR_INTERVAL_SECONDS = 60
+
+
+def _advance_simulations_once() -> None:
+    db = SessionLocal()
+    try:
+        advance_open_sessions(db)
+    finally:
+        db.close()
+
+
+async def _run_simulation_monitor() -> None:
+    while True:
+        await asyncio.sleep(SIMULATION_MONITOR_INTERVAL_SECONDS)
+        try:
+            await asyncio.to_thread(_advance_simulations_once)
+        except Exception:
+            logger.exception("Falha ao avançar sessões de simulação")
+
+
+@app.on_event("startup")
+async def start_simulation_monitor() -> None:
+    asyncio.create_task(_run_simulation_monitor())
 
 
 @app.on_event("startup")

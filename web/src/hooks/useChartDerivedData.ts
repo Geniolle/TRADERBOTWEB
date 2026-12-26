@@ -127,6 +127,7 @@ type UseChartDerivedDataResult = {
   feedDiagnostics: FeedDiagnostics;
   overlays: ChartOverlaySet;
   legendCloseColor: string;
+  pullbackSignal: PullbackSignal | null;
 };
 
 type CaseMetadata = Record<string, unknown>;
@@ -140,6 +141,26 @@ type ContextualStrategyCard = {
   id: string;
   title: string;
   score: number;
+  summary?: string;
+  status?: string;
+  factors?: unknown[];
+};
+
+// Sessão de simulação abre a partir deste score, em vela já fechada.
+export const SIMULATION_SCORE_THRESHOLD = 90;
+
+export type PullbackSignal = {
+  key: string;
+  symbol: string;
+  timeframe: string;
+  strategyKey: string;
+  side: "buy" | "sell";
+  score: number;
+  triggerOpenTime: string;
+  entry: number;
+  stop: number;
+  target: number;
+  context: { summary: string; status: string; factors: unknown[] };
 };
 
 type CandleMeta = {
@@ -400,24 +421,25 @@ function buildSelectedCaseOverlays(params: {
   return overlays;
 }
 
-function buildPullbackContextualOverlays(params: {
-  candleMeta: CandleMeta[];
-  score: number;
-  projector: OverlayProjector;
-  priceRange: number;
-  chartWidth: number;
-  chartHeight: number;
-}): ChartOverlaySet {
-  const { candleMeta, score, projector, priceRange, chartWidth, chartHeight } = params;
+type PullbackPlan = {
+  side: "buy" | "sell";
+  triggerIndex: number;
+  zoneTop: number;
+  zoneBottom: number;
+  swingStartIndex: number;
+  swingEndIndex: number;
+  impulseStartPrice: number;
+  impulseEndPrice: number;
+  entry: number;
+  target: number;
+  invalidation: number;
+};
 
-  const overlays = createEmptyChartOverlays();
-
+// Plano do pullback só com dados das velas (sem escala visual).
+function derivePullbackPlan(candleMeta: CandleMeta[]): PullbackPlan | null {
   if (candleMeta.length < 16) {
-    return overlays;
+    return null;
   }
-
-  const xFromIndex = (index: number) =>
-    projector.xFromTime(candleMeta[index]?.openTime ?? null);
 
   const closes = candleMeta.map((item) => item.close);
   const currentPrice = closes[closes.length - 1] ?? null;
@@ -425,7 +447,7 @@ function buildPullbackContextualOverlays(params: {
   const ema21 = calculateEMA(closes, 21);
 
   if (currentPrice === null || ema9 === null || ema21 === null) {
-    return overlays;
+    return null;
   }
 
   const side: "buy" | "sell" = ema9 >= ema21 ? "buy" : "sell";
@@ -455,7 +477,7 @@ function buildPullbackContextualOverlays(params: {
   }
 
   if (triggerIndex === null) {
-    return overlays;
+    return null;
   }
 
   let swingStartIndex = Math.max(0, triggerIndex - 10);
@@ -519,8 +541,6 @@ function buildPullbackContextualOverlays(params: {
     swingEndIndex = localLowIndex;
   }
 
-  const triggerCandle = candleMeta[triggerIndex];
-  const compactMode = score < 85;
 
   const impulseStartPrice =
     side === "buy"
@@ -547,7 +567,13 @@ function buildPullbackContextualOverlays(params: {
       ? Math.min(...recentWindow.map((item) => item.low))
       : currentPrice;
 
-  const padding = Math.max(priceRange * 0.12, 0.00001);
+  // Faixa dos próprios candles (não a escala visível), para o plano não mudar com zoom.
+  const dataRange = Math.max(
+    Math.max(...candleMeta.map((item) => item.high)) -
+      Math.min(...candleMeta.map((item) => item.low)),
+    0.00001,
+  );
+  const padding = Math.max(dataRange * 0.12, 0.00001);
   const entry = side === "buy" ? zoneTop : zoneBottom;
   const target =
     side === "buy"
@@ -556,6 +582,57 @@ function buildPullbackContextualOverlays(params: {
 
   const invalidation =
     side === "buy" ? zoneBottom - padding * 0.55 : zoneTop + padding * 0.55;
+
+  return {
+    side,
+    triggerIndex,
+    zoneTop,
+    zoneBottom,
+    swingStartIndex,
+    swingEndIndex,
+    impulseStartPrice,
+    impulseEndPrice,
+    entry,
+    target,
+    invalidation,
+  };
+}
+
+function buildPullbackContextualOverlays(params: {
+  candleMeta: CandleMeta[];
+  score: number;
+  projector: OverlayProjector;
+  chartWidth: number;
+  chartHeight: number;
+}): ChartOverlaySet {
+  const { candleMeta, score, projector, chartWidth, chartHeight } = params;
+
+  const overlays = createEmptyChartOverlays();
+
+  const plan = derivePullbackPlan(candleMeta);
+  if (plan === null) {
+    return overlays;
+  }
+
+  const {
+    triggerIndex,
+    zoneTop,
+    zoneBottom,
+    swingStartIndex,
+    swingEndIndex,
+    impulseStartPrice,
+    impulseEndPrice,
+    entry,
+    target,
+    invalidation,
+  } = plan;
+  const side = plan.side;
+  const lastIndex = candleMeta.length - 1;
+  const triggerCandle = candleMeta[triggerIndex];
+  const compactMode = score < 85;
+
+  const xFromIndex = (index: number) =>
+    projector.xFromTime(candleMeta[index]?.openTime ?? null);
 
   const zoneLeftIndex = Math.max(0, triggerIndex - 2);
   const zoneRightIndex = Math.min(lastIndex, triggerIndex + 2);
@@ -1025,18 +1102,6 @@ function useChartDerivedData({
     return found as ExtendedRunCaseItem | null;
   }, [runDetails, selectedCaseId]);
 
-  const priceBounds = useMemo(() => {
-    if (candleMeta.length === 0) {
-      return { min: 0, max: 1, range: 1 };
-    }
-
-    const min = Math.min(...candleMeta.map((item) => item.low));
-    const max = Math.max(...candleMeta.map((item) => item.high));
-    const range = max - min || 1;
-
-    return { min, max, range };
-  }, [candleMeta]);
-
   const feedDiagnostics = useMemo<FeedDiagnostics>(() => {
     const firstCandle = candles[0] ?? null;
     const lastCandle = candles[candles.length - 1] ?? null;
@@ -1115,7 +1180,6 @@ function useChartDerivedData({
         candleMeta,
         score: bestContextualStrategy.score,
         projector,
-        priceRange: priceBounds.range,
         chartWidth: chartSize.width,
         chartHeight: chartSize.height,
       });
@@ -1156,7 +1220,6 @@ function useChartDerivedData({
     chartProjector,
     chartSize.width,
     chartSize.height,
-    priceBounds.range,
     runDetails?.run?.strategy_key,
     marketStrategyCards,
   ]);
@@ -1165,10 +1228,59 @@ function useChartDerivedData({
     return getCaseAccentColor(selectedCase);
   }, [selectedCase]);
 
+  const pullbackSignal = useMemo<PullbackSignal | null>(() => {
+    const best = getBestContextualStrategy(marketStrategyCards) as
+      | ContextualStrategyCard
+      | null;
+
+    if (best?.id !== "strategy-pullback" || best.score < SIMULATION_SCORE_THRESHOLD) {
+      return null;
+    }
+
+    const plan = derivePullbackPlan(candleMeta);
+    if (plan === null) return null;
+
+    // Não dispara com a vela em formação: o gatilho precisa estar fechado.
+    const lastIndex = candleMeta.length - 1;
+    const lastIsForming =
+      lastCandleTick !== null &&
+      lastCandleTick !== undefined &&
+      lastCandleTick.open_time === candleMeta[lastIndex]?.openTime;
+    const lastClosedIndex = lastIsForming ? lastIndex - 1 : lastIndex;
+    if (plan.triggerIndex > lastClosedIndex) return null;
+
+    const trigger = candleMeta[plan.triggerIndex];
+
+    return {
+      key: `${effectiveChartSymbol}|${effectiveChartTimeframe}|pullback|${plan.side}|${trigger.openTime}`,
+      symbol: effectiveChartSymbol,
+      timeframe: effectiveChartTimeframe,
+      strategyKey: "strategy-pullback",
+      side: plan.side,
+      score: Math.round(best.score),
+      triggerOpenTime: trigger.openTime,
+      entry: plan.entry,
+      stop: plan.invalidation,
+      target: plan.target,
+      context: {
+        summary: best.summary ?? "",
+        status: best.status ?? "",
+        factors: best.factors ?? [],
+      },
+    };
+  }, [
+    marketStrategyCards,
+    candleMeta,
+    lastCandleTick,
+    effectiveChartSymbol,
+    effectiveChartTimeframe,
+  ]);
+
   return {
     feedDiagnostics,
     overlays,
     legendCloseColor,
+    pullbackSignal,
   };
 }
 

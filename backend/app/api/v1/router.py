@@ -9,6 +9,7 @@ from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.orders import router as orders_router
 from app.api.v1.endpoints.providers import router as providers_router
 from app.api.v1.endpoints.run_cases import router as run_cases_router
+from app.api.v1.endpoints.simulation_sessions import router as simulation_sessions_router
 from app.api.v1.endpoints.run_details import router as run_details_router
 from app.api.v1.endpoints.run_history import router as run_history_router
 from app.api.v1.endpoints.run_metrics import router as run_metrics_router
@@ -27,6 +28,7 @@ api_router.include_router(
     tags=["stage-tests"],
 )
 api_router.include_router(strategies_router)
+api_router.include_router(simulation_sessions_router)
 api_router.include_router(runs_router)
 api_router.include_router(batch_runs_router)
 api_router.include_router(providers_router)
