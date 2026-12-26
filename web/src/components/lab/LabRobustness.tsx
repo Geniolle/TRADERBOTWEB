@@ -115,7 +115,7 @@ function WalkForwardTable({ test }: { test: LabWalkForward }) {
       <table style={table}>
         <thead>
           <tr>
-            <th style={{ ...th, ...left }}>Mês de teste</th>
+            <th style={{ ...th, ...left }}>Período de teste</th>
             {test.params.map((param) => (
               <th key={param} style={th}>
                 {PARAM_LABEL[param]}
@@ -265,13 +265,13 @@ export default function LabRobustness({ path, filterCount }: { path: string; fil
           </Test>
           <Test
             name="2. Walk-forward"
-            question="Os melhores ajustes de 6 meses continuam bons no mês seguinte?"
+            question="Os melhores ajustes de metade do histórico continuam bons no período seguinte?"
             reading={readWalkForward(result.walk_forward)}
           >
             <WalkForwardTable test={result.walk_forward} />
             {filterCount > 0 && (
               <p style={{ ...hint, margin: "10px 0 0" }}>
-                Se você marcou os indicadores depois de ver estes 12 meses, este teste fica mais
+                Se você marcou os indicadores depois de ver este histórico, este teste fica mais
                 fácil do que a realidade. Só os meses futuros confirmam.
               </p>
             )}

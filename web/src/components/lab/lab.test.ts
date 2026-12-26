@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import type {
   LabBootstrap,
+  LabCompareRow,
   LabReport,
   LabSensitivity,
   LabSummary,
   LabTrade,
 } from "../../services/labApi";
-import { formatR } from "../../utils/labFormat";
+import { formatAxisTick, formatR } from "../../utils/labFormat";
 import { buildTradeMarkers } from "../chart/labTradeLayer";
+import { bestTimeframe, isSolid } from "./bestTimeframe";
 import { avoidReasons } from "./entryWarning";
 import { firstAgainst } from "./evolution";
 import { indicatorBadge } from "./indicatorBadge";
@@ -79,9 +81,50 @@ describe("avoidReasons", () => {
     expect(count("ff_fd", 1004, 998.1)).toBe(2);
     expect(count("ff_fd", 994, 1002)).toBe(0);
   });
-  it("não opina sobre estratégia que não foi medida", () => {
-    expect(count("ema_cross", 999, 1001)).toBe(0);
+  it("avisa sempre quando a estratégia não paga as taxas ou nunca funcionou", () => {
+    expect(count("ema_cross", 999, 1001.5)).toBe(2);
+    expect(count("rsi_reversal", 990, 1020)).toBe(1);
   });
+  it("não opina sobre estratégia que não foi medida", () => {
+    expect(count("nova", 999, 1001)).toBe(0);
+  });
+});
+
+describe("bestTimeframe", () => {
+  const row = (timeframe: string, net: number, extra: Partial<LabCompareRow> = {}) =>
+    ({
+      strategy: "a",
+      timeframe,
+      closed: 100,
+      ambiguous: 0,
+      average_net_r: net,
+      train_net_r: net,
+      test_net_r: net,
+      maybe_luck: false,
+      ...extra,
+    }) as LabCompareRow;
+  it("ignora tempo com poucos dados ou velas ambíguas", () => {
+    const rows = [
+      row("5m", -1),
+      row("1h", -0.2),
+      row("4h", 2, { closed: 29 }),
+      row("1d", 3, { ambiguous: 11 }),
+      row("1m", 9, { strategy: "b" }),
+    ];
+    expect(bestTimeframe(rows, "a")?.timeframe).toBe("1h");
+    expect(bestTimeframe(rows, "c")).toBeNull();
+  });
+  it("só fica verde se ganhou nos dois períodos e não parece acaso", () => {
+    expect(isSolid(row("1d", 0.2))).toBe(true);
+    expect(isSolid(row("1d", 0.2, { test_net_r: -0.1 }))).toBe(false);
+    expect(isSolid(row("1d", 0.2, { maybe_luck: true }))).toBe(false);
+  });
+});
+
+it("mostra a data nas marcas de dia do eixo", () => {
+  const noon = Date.UTC(2026, 11, 26, 12, 30) / 1000;
+  expect(formatAxisTick(noon, 2)).toBe("26/12");
+  expect(formatAxisTick(noon, 3)).toBe("12:30");
 });
 
 describe("buildTradeMarkers", () => {
@@ -98,6 +141,12 @@ describe("buildTradeMarkers", () => {
     const markers = buildTradeMarkers(trade, new Set([300, 600, 900]));
     expect(markers.map((item) => item.shape)).toEqual(["circle", "arrowUp", "square"]);
     expect(markers[2].text).toBe("Saiu +1,20R");
+  });
+  it("no gráfico de 1d mostra o dia da execução, não 00:00", () => {
+    const day = Date.UTC(2026, 11, 4) / 1000;
+    const daily = { ...trade, trigger_time: day, fill_time: day + 86400, exit_time: null };
+    const markers = buildTradeMarkers(daily, new Set([day, day + 86400]));
+    expect(markers[1].text).toBe("Comprou 05/12");
   });
   it("não mostra seta de execução numa ordem que não executou", () => {
     const missed = { ...trade, status: "not_filled", fill_time: null, net_r: null };

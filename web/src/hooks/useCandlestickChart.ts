@@ -23,6 +23,7 @@ import {
 } from "../constants/chart";
 import type { CandleItem } from "../types/trading";
 import { applyStableVisibleRange, toUtcTimestamp } from "../utils/chart";
+import { formatAxisTick } from "../utils/labFormat";
 import { formatChartPrice } from "../components/chart/utils/chartFormatters";
 import {
   createLabTradeLayer,
@@ -58,12 +59,6 @@ type UseCandlestickChartResult = {
   chartProjector: ChartCoordinateProjector;
 };
 
-const LISBON_TIME_FORMATTER = new Intl.DateTimeFormat("pt-PT", {
-  timeZone: "Europe/Lisbon",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
 const LISBON_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("pt-PT", {
   timeZone: "Europe/Lisbon",
   day: "2-digit",
@@ -94,10 +89,10 @@ function toDateFromChartTime(value: Time): Date | null {
   return null;
 }
 
-function formatLisbonTick(value: Time): string {
+function formatLisbonTick(value: Time, tickType: number): string {
   const date = toDateFromChartTime(value);
   if (!date) return "";
-  return LISBON_TIME_FORMATTER.format(date);
+  return formatAxisTick(date.getTime() / 1000, tickType);
 }
 
 function formatLisbonDateTime(value: Time): string {

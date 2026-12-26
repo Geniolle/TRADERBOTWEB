@@ -2,21 +2,30 @@ import type { LabTrade } from "../../services/labApi";
 import { formatNumber } from "../../utils/labFormat";
 
 /**
- * Medido em 12 meses (BTC e ETH em 5m, 15m e 1h), com taxa de 0,1% por lado. Com o stop
- * mais perto que isto, as taxas custam mais de 0,5R por operação.
+ * Medido em BTC e ETH, de 1m a 1d, com taxa de 0,1% por lado. Com o stop mais perto que
+ * isto, as taxas custam cerca de 0,4R ou mais por operação.
  */
 const MIN_STOP_PERCENT = 0.5;
 /** Compra e venda custam 0,2% do preço: um alvo mais perto que isto não paga as taxas. */
 const MIN_TARGET_PERCENT = 0.2;
 
-/** Só estratégias medidas. A nota diz o que ainda acontece com quem passa pela regra. */
-const RULES: Record<string, { minTarget?: number; note: string }> = {
-  pullback: {
-    note: `O stop está a menos de ${formatNumber(MIN_STOP_PERCENT, 1)}% da entrada e as taxas pesam demais. Sem o aviso, a operação também não é garantida: em 12 meses, o pullback com stop maior ainda perdeu depois das taxas.`,
+const STOP = `o stop está a menos de ${formatNumber(MIN_STOP_PERCENT, 1)}% da entrada`;
+const TARGET = `o alvo a menos de ${formatNumber(MIN_TARGET_PERCENT, 1)}%`;
+const DISTANCE = { note: `Aparece quando ${STOP} ou ${TARGET}: as taxas pesam demais. Sem o aviso, a operação também não é garantida.` };
+
+/** Sem `always`, a regra olha o stop e o alvo de cada operação. */
+const RULES: Record<string, { note: string; always?: string }> = {
+  pullback: DISTANCE,
+  bollinger_reversal: DISTANCE,
+  ff_fd: DISTANCE,
+  bollinger_walk_the_band: DISTANCE,
+  ema_cross: {
+    note: "Vale para todas: o alvo desta estratégia é fixo em 0,15% e as taxas custam cerca de 0,2%.",
   },
-  ff_fd: {
-    minTarget: MIN_TARGET_PERCENT,
-    note: `O stop está a menos de ${formatNumber(MIN_STOP_PERCENT, 1)}% da entrada, ou o alvo a menos de ${formatNumber(MIN_TARGET_PERCENT, 1)}%, e as taxas pesam demais. Sem o aviso, a operação também não é garantida: em 12 meses, a FF/FD que passou por essa regra ainda perdeu depois das taxas.`,
+  rsi_reversal: {
+    note: "Vale para todas: a estratégia perdeu em todos os tempos gráficos medidos, e nenhum filtro separou as boas das ruins.",
+    always:
+      "Esta estratégia perdeu em todos os tempos gráficos medidos, e nenhum filtro separou as boas das ruins.",
   },
 };
 
@@ -31,10 +40,11 @@ export const warningNote = (strategy: string) => RULES[strategy]?.note ?? "";
 export function avoidReasons(strategy: string, { entry, stop, target }: Levels): string[] {
   const rule = RULES[strategy];
   if (!rule) return [];
+  if (rule.always) return [rule.always];
   const stopAt = distancePercent(entry, stop);
   const targetAt = distancePercent(entry, target);
   const reasons: string[] = [];
-  if (rule.minTarget !== undefined && targetAt < rule.minTarget) {
+  if (targetAt < MIN_TARGET_PERCENT) {
     reasons.push(
       `O alvo está a ${formatNumber(targetAt, 2)}% da entrada e as taxas custam cerca de 0,2%: mesmo no alvo, a operação perde.`,
     );

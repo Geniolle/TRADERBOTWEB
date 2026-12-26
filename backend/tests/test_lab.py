@@ -214,6 +214,14 @@ def test_api_report_trades_and_chart(database):
     expected = side * (close - trade["entry"]) / abs(trade["entry"] - trade["stop"])
     assert evolution[0]["close_r"] == pytest.approx(expected, abs=0.01)
 
+    # Só há velas de 5m: os outros tempos ficam de fora, sem erro.
+    rows = client.get("/lab/compare", params={"symbol": "BTCUSDT"}).json()
+    assert {row["timeframe"] for row in rows} == {"5m"} and len(rows) == len(STRATEGIES)
+    pullback = next(row for row in rows if row["strategy"] == "pullback")
+    assert pullback["average_net_r"] == report["total"]["average_net_r"]
+    assert client.get("/lab/compare", params={"symbol": "BTCUSDT"}).json() == rows
+    assert client.get("/lab/compare", params={"symbol": "SOLUSDT"}).status_code == 422
+
     assert client.get("/lab/live", params={**query, "symbol": "SOL/USDT"}).json()["available"] is False
     assert client.get("/lab/report", params={**query, "filters": "nada"}).status_code == 422
     assert client.get("/lab/report", params={**query, "symbol": "ETH/USDT"}).status_code == 422

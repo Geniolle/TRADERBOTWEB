@@ -11,7 +11,7 @@ import {
 } from "lightweight-charts";
 
 import type { LabTrade } from "../../services/labApi";
-import { LAB_COLORS, formatLabTime, formatR } from "../../utils/labFormat";
+import { LAB_COLORS, formatAxisTick, formatR } from "../../utils/labFormat";
 
 export type LabLayerInput = {
   trades: LabTrade[];
@@ -48,13 +48,15 @@ export function buildTradeMarkers(
     });
   }
   if (trade.fill_time !== null && known.has(trade.fill_time)) {
+    // Só no gráfico de 1d a execução vem um dia ou mais depois do gatilho.
+    const daily = trade.fill_time - trade.trigger_time >= 86400;
     markers.push({
       time: at(trade.fill_time),
       position: buy ? "belowBar" : "aboveBar",
       shape: buy ? "arrowUp" : "arrowDown",
       color: LAB_COLORS.entry,
       size: 1.4,
-      text: `${buy ? "Comprou" : "Vendeu"} ${formatLabTime(trade.fill_time)}`,
+      text: `${buy ? "Comprou" : "Vendeu"} ${formatAxisTick(trade.fill_time, daily ? 2 : 3)}`,
     });
   }
   if (

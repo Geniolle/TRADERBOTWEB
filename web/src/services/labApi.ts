@@ -216,6 +216,8 @@ export type LabCompareRow = {
   timeframe: string;
   closed: number;
   ambiguous: number;
+  positive_rate: number | null;
+  maybe_luck: boolean;
   average_gross_r: number | null;
   average_net_r: number | null;
   train_net_r: number | null;

@@ -25,6 +25,13 @@ export const formatLabDateTime = (seconds: number) =>
 export const formatLabDate = (seconds: number) => DATE.format(seconds * 1000);
 export const formatLabTime = (seconds: number) => TIME.format(seconds * 1000);
 
+/**
+ * Marca do eixo do gráfico. Nos tipos 0, 1 e 2 (ano, mês e dia) mostra a data; nos
+ * outros, a hora. Sem isto, o gráfico de 1d repete "00:00" em todas as marcas.
+ */
+export const formatAxisTick = (seconds: number, tickType: number) =>
+  tickType <= 2 ? DATE.format(seconds * 1000).slice(0, 5) : formatLabTime(seconds);
+
 export function formatNumber(value: number | null | undefined, digits = 0): string {
   if (value === null || value === undefined) return "-";
   return value.toLocaleString("pt-BR", {

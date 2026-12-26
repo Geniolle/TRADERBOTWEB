@@ -139,7 +139,7 @@ def sensitivity(
 def walk_forward(
     cells: dict[Cell, list[dict]], axes: list[tuple[str, tuple[float, ...]]], times: list[int]
 ) -> dict:
-    """Escolhe os valores em 6 meses e opera o mês seguinte, um mês de cada vez."""
+    """Escolhe os valores em 6 partes de 12 do histórico e opera a parte seguinte, uma de cada vez."""
     first, end = times[WARMUP], times[-1] + times[1] - times[0]
     # Limites alinhados às velas: nenhuma vela da busca termina dentro do teste.
     marks = [
