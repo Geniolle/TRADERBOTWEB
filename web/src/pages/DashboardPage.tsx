@@ -823,6 +823,8 @@ export default function DashboardPage() {
           <LabLiveCard
             live={labLive}
             error={labLiveError}
+            symbol={effectiveChartSymbol}
+            timeframe={effectiveChartTimeframe}
             strategies={labOptions?.strategies ?? []}
             strategy={labStrategy}
             onStrategy={(key) => {
