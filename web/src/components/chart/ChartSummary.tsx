@@ -1568,7 +1568,12 @@ function ChartSummary({ candles }: ChartSummaryProps) {
     [trend, movingAverages, confirmation],
   );
 
-  const trendBadgeStyles = getTrendBadgeStyles(trend.label);
+  // Contexto Geral segue o cabeçalho (mesma fonte das estratégias).
+  const headerCardTone: CardTrendTone =
+    headerTrend.label === "Consolidado" ? "Lateral" : headerTrend.label;
+  const trendBadgeStyles = getTrendBadgeStyles(
+    headerTrend.label === "Consolidado" ? "Lateral" : headerTrend.label,
+  );
   const averageBadgeStyles = getAverageBadgeStyles(movingAverages.globalState);
   const confirmationBadgeStyles = getConfirmationBadgeStyles(
     confirmation.robustSignal,
@@ -1754,7 +1759,7 @@ function ChartSummary({ candles }: ChartSummaryProps) {
             }}
           >
             <div style={{ display: "grid", gap: 8 }}>
-              <div style={getCardStyleByTone(trend.label)}>
+              <div style={getCardStyleByTone(headerCardTone)}>
                 <div
                   style={{
                     display: "flex",
@@ -1779,22 +1784,23 @@ function ChartSummary({ candles }: ChartSummaryProps) {
                       border: `1px solid ${trendBadgeStyles.border}`,
                     }}
                   >
-                    {trend.label}
+                    {headerTrend.label}
                   </span>
                 </div>
 
                 <NarrativeParagraph
                   text={
-                    trend.label === "Alta"
-                      ? "O mercado está acima da abertura do dia e mantém vantagem compradora no intradiário. Esta leitura favorece continuidade de alta, desde que os outros indicadores confirmem força."
-                      : trend.label === "Baixa"
-                      ? "O mercado está abaixo da abertura do dia e mantém vantagem vendedora no intradiário. Esta leitura favorece continuidade de baixa, desde que não falte força nos demais indicadores."
-                      : "A variação do dia está demasiado curta para caracterizar uma direção limpa. O contexto intradiário continua mais compatível com equilíbrio ou consolidação."
+                    headerTrend.label === "Alta"
+                      ? "O cabeçalho aponta alta: médias, momentum e nuvem somam mais pontos compradores. Esta leitura favorece continuidade de alta, desde que o ADX confirme força."
+                      : headerTrend.label === "Baixa"
+                      ? "O cabeçalho aponta baixa: médias, momentum e nuvem somam mais pontos vendedores. Esta leitura favorece continuidade de baixa, desde que o ADX confirme força."
+                      : "O cabeçalho aponta consolidação: os sinais ainda não somam uma direção dominante."
                   }
                 />
 
                 <div style={{ display: "grid", gap: 2, fontSize: 14 }}>
-                  <SummaryRow label="Tendência" value={trend.label} />
+                  <SummaryRow label="Tendência" value={headerTrend.label} />
+                  <SummaryRow label="Confiança" value={`${headerTrend.confidence}%`} />
                   <SummaryRow label="Variação %" value={formatPercent(trend.percentChange)} />
                   <SummaryRow label="Preço atual" value={formatPrice(trend.currentPrice)} />
                 </div>

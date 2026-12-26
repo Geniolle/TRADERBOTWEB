@@ -44,9 +44,10 @@ function ChartStrategyHighlights({
     <div
       style={{
         display: "flex",
-        flexDirection: "column",
+        flexWrap: "wrap",
+        alignItems: "center",
         gap: 8,
-        marginBottom: 10,
+        marginBottom: 8,
       }}
     >
       <div
@@ -54,7 +55,6 @@ function ChartStrategyHighlights({
           display: "inline-flex",
           alignItems: "center",
           gap: 6,
-          alignSelf: "flex-start",
           padding: "4px 10px",
           borderRadius: 999,
           background: "rgba(15, 23, 42, 0.86)",
