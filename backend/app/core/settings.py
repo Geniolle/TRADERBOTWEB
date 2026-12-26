@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     binance_trading_recv_window_ms: int = Field(default=5000)
     binance_trading_timeout_seconds: int = Field(default=30)
     binance_trading_require_testnet: bool = Field(default=True)
+    orders_api_token: str = Field(default="")
 
     database_url: str = Field(default="sqlite:///./market_research_lab.db")
     stage_test_run_command: str = Field(default="python -m app.stage_tests.runner")

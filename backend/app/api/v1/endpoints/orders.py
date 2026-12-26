@@ -1,4 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+
+from app.core.settings import get_settings
 
 from app.schemas.order import (
     BinanceSpotOrderHistoryResponse,
@@ -17,7 +21,22 @@ from app.services.order_proposal_confirmation_service import (
     StrategyProposalValidationError,
 )
 
-router = APIRouter(prefix="/orders", tags=["orders"])
+def require_orders_token(x_orders_token: str | None = Header(default=None)) -> None:
+    expected = get_settings().orders_api_token.strip()
+    if not expected:
+        raise HTTPException(
+            status_code=503,
+            detail="ORDERS_API_TOKEN nao configurado; rotas de ordem desativadas.",
+        )
+    if not x_orders_token or not hmac.compare_digest(x_orders_token, expected):
+        raise HTTPException(status_code=401, detail="Token de ordens invalido.")
+
+
+router = APIRouter(
+    prefix="/orders",
+    tags=["orders"],
+    dependencies=[Depends(require_orders_token)],
+)
 
 
 @router.post("/binance/spot", response_model=BinanceSpotOrderResponse)

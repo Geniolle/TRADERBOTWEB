@@ -98,6 +98,10 @@ export const CHART_STRATEGY_HIGHLIGHT_MIN_SCORE = readNumberEnv(
   { min: 0, max: 100 }
 );
 
+// Dev-only guard: the token is compiled into the browser bundle. It stops other
+// machines on the network from placing orders; it is not a secret.
+export const ORDERS_API_TOKEN = readStringEnv(import.meta.env.VITE_ORDERS_API_TOKEN);
+
 export const REALTIME_AUTO_ORDER_ENABLED = readBooleanEnv(
   import.meta.env.VITE_REALTIME_AUTO_ORDER_ENABLED,
   true,

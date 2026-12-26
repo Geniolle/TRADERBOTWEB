@@ -36,6 +36,35 @@ export type RealtimeOrderExecutionStatus =
   | "created"
   | "failed";
 
+const ATTEMPTED_ORDER_KEYS_STORAGE = "trader-bot:auto-order-attempts";
+const ATTEMPTED_ORDER_KEYS_LIMIT = 500;
+
+function loadAttemptedOrderKeys(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(ATTEMPTED_ORDER_KEYS_STORAGE);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveAttemptedOrderKeys(keys: Set<string>): void {
+  try {
+    const recent = [...keys].slice(-ATTEMPTED_ORDER_KEYS_LIMIT);
+    window.localStorage.setItem(ATTEMPTED_ORDER_KEYS_STORAGE, JSON.stringify(recent));
+  } catch {
+    // Storage may be unavailable (private mode); the in-memory set still guards this tab.
+  }
+}
+
+function getAttemptedOrderKeys(ref: { current: Set<string> | null }): Set<string> {
+  if (!ref.current) {
+    ref.current = loadAttemptedOrderKeys();
+  }
+  return ref.current;
+}
+
 export type RealtimeOrderLogItem = {
   id: string;
   scopeKey: string;
@@ -279,7 +308,7 @@ export default function useRealtimeStrategyOrders({
 
   const [orders, setOrders] = useState<RealtimeOrderLogItem[]>([]);
   const [blockedReason, setBlockedReason] = useState("");
-  const attemptedKeysRef = useRef<Set<string>>(new Set());
+  const attemptedKeysRef = useRef<Set<string> | null>(null);
 
   const topCandidate = useMemo(
     () => selectTopCandidate(strategyCards),
@@ -288,7 +317,6 @@ export default function useRealtimeStrategyOrders({
 
   const clearOrders = useCallback(() => {
     setOrders([]);
-    attemptedKeysRef.current.clear();
   }, []);
 
   useEffect(() => {
@@ -327,11 +355,13 @@ export default function useRealtimeStrategyOrders({
       side,
     ].join("|");
 
-    if (attemptedKeysRef.current.has(executionKey)) {
+    const attemptedKeys = getAttemptedOrderKeys(attemptedKeysRef);
+    if (attemptedKeys.has(executionKey)) {
       return;
     }
 
-    attemptedKeysRef.current.add(executionKey);
+    attemptedKeys.add(executionKey);
+    saveAttemptedOrderKeys(attemptedKeys);
 
     const orderId = makeRealtimeOrderId();
     const quoteQty = REALTIME_AUTO_ORDER_QUOTE_QTY;

@@ -6,7 +6,7 @@ import json
 import time
 from decimal import Decimal
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from app.core.logging import get_logger
@@ -14,6 +14,9 @@ from app.core.settings import get_settings
 from app.schemas.order import BinanceSpotOrderRequest
 
 logger = get_logger(__name__)
+
+# Hosts treated as Binance test environments. Matched exactly, never as substrings.
+TESTNET_HOSTS = frozenset({"testnet.binance.vision", "demo-api.binance.com"})
 
 
 class BinanceOrderValidationError(ValueError):
@@ -224,8 +227,8 @@ class BinanceSpotExecutionService:
         return value
 
     def _is_testnet_url(self, url: str) -> bool:
-        lowered = str(url or "").lower()
-        return "testnet" in lowered or "demo" in lowered
+        parsed = urlparse(str(url or "").strip())
+        return parsed.scheme == "https" and (parsed.hostname or "") in TESTNET_HOSTS
 
     def _signed_request(
         self,
