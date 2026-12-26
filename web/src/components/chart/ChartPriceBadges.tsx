@@ -9,12 +9,14 @@ type ChartPriceBadgesProps = {
   lastClosePrice: number | null;
 };
 
+import { formatChartPrice } from "./utils/chartFormatters";
+
 function formatPrice(value: number | null): string {
   if (value === null || !Number.isFinite(value)) {
     return "-";
   }
 
-  return value.toFixed(5);
+  return formatChartPrice(value);
 }
 
 function ChartPriceBadges({

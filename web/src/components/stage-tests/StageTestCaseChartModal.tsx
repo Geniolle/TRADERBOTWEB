@@ -23,6 +23,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { API_HTTP_BASE_URL } from "../../constants/config";
+import { formatChartPrice } from "../chart/utils/chartFormatters";
 import type { StageTestRunCaseItem } from "../../types/trading";
 
 type Props = {
@@ -714,7 +715,7 @@ export default function StageTestCaseChartModal({
         },
         localization: {
           locale: "pt-PT",
-          priceFormatter: (price: number) => price.toFixed(5),
+          priceFormatter: (price: number) => formatChartPrice(price),
         },
         crosshair: {
           mode: CrosshairMode.Normal,

@@ -23,6 +23,7 @@ import {
 } from "../constants/chart";
 import type { CandleItem } from "../types/trading";
 import { applyStableVisibleRange, toUtcTimestamp } from "../utils/chart";
+import { formatChartPrice } from "../components/chart/utils/chartFormatters";
 import type { ChartIndicatorSeries } from "./useChartIndicators";
 
 type UseCandlestickChartParams = {
@@ -250,7 +251,7 @@ function useCandlestickChart({
         },
         localization: {
           locale: "pt-PT",
-          priceFormatter: (price: number) => price.toFixed(5),
+          priceFormatter: (price: number) => formatChartPrice(price),
           timeFormatter: formatLisbonDateTime,
         },
         crosshair: {
@@ -326,7 +327,7 @@ function useCandlestickChart({
       },
       localization: {
         locale: "pt-PT",
-        priceFormatter: (price: number) => price.toFixed(5),
+        priceFormatter: (price: number) => formatChartPrice(price),
         timeFormatter: formatLisbonDateTime,
       },
     });
