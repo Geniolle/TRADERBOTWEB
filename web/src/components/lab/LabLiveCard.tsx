@@ -10,7 +10,7 @@ import {
 } from "../../utils/labFormat";
 import { formatChartPrice } from "../chart/utils/chartFormatters";
 import LabTradeModal from "./LabTradeModal";
-import { MIN_STOP_PERCENT, shouldAvoid, stopPercent } from "./entryWarning";
+import { avoidReasons, distancePercent, warningNote } from "./entryWarning";
 import { badge, button, card, control, hint, left, table, td, th, title } from "./labStyles";
 
 const rowButton = { height: 30, padding: "0 7px", fontSize: 12 };
@@ -127,7 +127,7 @@ export default function LabLiveCard({
                       }}
                     />
                     {STATUS_LABEL[trade.status]}
-                    {shouldAvoid(strategy, trade) && (
+                    {avoidReasons(strategy, trade).length > 0 && (
                       <div style={{ marginTop: 4 }}>
                         <span style={badge("#991b1b", "#fee2e2")}>Não entrar</span>
                       </div>
@@ -140,10 +140,15 @@ export default function LabLiveCard({
                   <td style={td}>
                     {formatChartPrice(trade.stop)}
                     <div style={{ fontSize: 12, color: "#475569" }}>
-                      a {formatNumber(stopPercent(trade), 2)}%
+                      a {formatNumber(distancePercent(trade.entry, trade.stop), 2)}%
                     </div>
                   </td>
-                  <td style={td}>{formatChartPrice(trade.target)}</td>
+                  <td style={td}>
+                    {formatChartPrice(trade.target)}
+                    <div style={{ fontSize: 12, color: "#475569" }}>
+                      a {formatNumber(distancePercent(trade.entry, trade.target), 2)}%
+                    </div>
+                  </td>
                   <td style={td}>{formatR(trade.net_r)}</td>
                   <td style={td}>
                     <button
@@ -168,12 +173,9 @@ export default function LabLiveCard({
           </table>
         </div>
       )}
-      {trades.slice(0, 8).some((trade) => shouldAvoid(strategy, trade)) && (
+      {trades.slice(0, 8).some((trade) => avoidReasons(strategy, trade).length > 0) && (
         <p style={{ ...hint, margin: "12px 0 0" }}>
-          <strong>Não entrar:</strong> o stop está a menos de{" "}
-          {formatNumber(MIN_STOP_PERCENT, 1)}% da entrada e as taxas pesam demais. Sem o
-          aviso, a operação também não é garantida: em 12 meses, o pullback com stop maior
-          ainda perdeu depois das taxas.
+          <strong>Não entrar.</strong> {warningNote(strategy)}
         </p>
       )}
       {openTrade !== null && (

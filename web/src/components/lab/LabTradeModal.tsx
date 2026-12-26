@@ -24,7 +24,7 @@ import {
 import { createLabTradeLayer } from "../chart/labTradeLayer";
 import { formatChartPrice } from "../chart/utils/chartFormatters";
 import LabEvolution from "./LabEvolution";
-import { MIN_STOP_PERCENT, shouldAvoid, stopPercent } from "./entryWarning";
+import { avoidReasons } from "./entryWarning";
 import { button, hint, left, table, td, th, title } from "./labStyles";
 
 const EMAS = [
@@ -140,6 +140,7 @@ export default function LabTradeModal({
   }, []);
 
   const trade = data?.trade;
+  const warnings = trade ? avoidReasons(String(query.strategy), trade) : [];
   return (
     <dialog
       ref={dialog}
@@ -191,7 +192,7 @@ export default function LabTradeModal({
               {trade.ambiguous &&
                 " Alvo e stop caíram na mesma vela, então contou como stop."}
             </p>
-            {shouldAvoid(String(query.strategy), trade) && (
+            {warnings.length > 0 && (
               <p
                 style={{
                   margin: "0 0 14px",
@@ -202,9 +203,7 @@ export default function LabTradeModal({
                   fontSize: 13,
                 }}
               >
-                <strong>Não entrar.</strong> O stop está a {formatNumber(stopPercent(trade), 2)}%
-                da entrada. Abaixo de {formatNumber(MIN_STOP_PERCENT, 1)}%, as taxas pesam demais
-                no pullback.
+                <strong>Não entrar.</strong> {warnings.join(" ")}
               </p>
             )}
             <Chart data={data} details={details} />

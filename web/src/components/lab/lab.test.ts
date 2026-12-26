@@ -9,7 +9,7 @@ import type {
 } from "../../services/labApi";
 import { formatR } from "../../utils/labFormat";
 import { buildTradeMarkers } from "../chart/labTradeLayer";
-import { shouldAvoid } from "./entryWarning";
+import { avoidReasons } from "./entryWarning";
 import { firstAgainst } from "./evolution";
 import { indicatorBadge } from "./indicatorBadge";
 import { labVerdict } from "./labVerdict";
@@ -66,11 +66,22 @@ it("acha a vela em que cada indicador virou contra", () => {
   expect(firstAgainst(steps.slice(0, 2), "side_rsi")).toBeNull();
 });
 
-it("avisa para não entrar só no pullback com stop curto", () => {
-  expect(shouldAvoid("pullback", { entry: 1000, stop: 995.1 })).toBe(true);
-  expect(shouldAvoid("pullback", { entry: 1000, stop: 1004.9 })).toBe(true);
-  expect(shouldAvoid("pullback", { entry: 1000, stop: 995 })).toBe(false);
-  expect(shouldAvoid("ema_cross", { entry: 1000, stop: 999 })).toBe(false);
+describe("avoidReasons", () => {
+  const count = (strategy: string, stop: number, target: number) =>
+    avoidReasons(strategy, { entry: 1000, stop, target }).length;
+  it("avisa quando o stop é curto, na compra e na venda", () => {
+    expect(count("pullback", 995.1, 1007)).toBe(1);
+    expect(count("pullback", 1004.9, 993)).toBe(1);
+    expect(count("pullback", 995, 1007.5)).toBe(0);
+  });
+  it("na FF/FD também avisa quando o alvo não paga as taxas", () => {
+    expect(count("ff_fd", 994, 1001.9)).toBe(1);
+    expect(count("ff_fd", 1004, 998.1)).toBe(2);
+    expect(count("ff_fd", 994, 1002)).toBe(0);
+  });
+  it("não opina sobre estratégia que não foi medida", () => {
+    expect(count("ema_cross", 999, 1001)).toBe(0);
+  });
 });
 
 describe("buildTradeMarkers", () => {
