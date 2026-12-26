@@ -9,6 +9,78 @@ from app.schemas.catalog import (
 
 
 CATALOG_DATA = {
+    "crypto": {
+        "label": "Cripto",
+        "description": "Pares de criptomoedas disponíveis para análise.",
+        "subproducts": {
+            "spot": {
+                "label": "Spot",
+                "description": "Pares spot mais comuns para consulta e testes.",
+                "items": [
+                    {
+                        "symbol": "BTC/USDT",
+                        "display_name": "Bitcoin / Tether",
+                        "base_asset": "BTC",
+                        "quote_asset": "USDT",
+                    },
+                    {
+                        "symbol": "ETH/USDT",
+                        "display_name": "Ethereum / Tether",
+                        "base_asset": "ETH",
+                        "quote_asset": "USDT",
+                    },
+                    {
+                        "symbol": "BNB/USDT",
+                        "display_name": "BNB / Tether",
+                        "base_asset": "BNB",
+                        "quote_asset": "USDT",
+                    },
+                    {
+                        "symbol": "SOL/USDT",
+                        "display_name": "Solana / Tether",
+                        "base_asset": "SOL",
+                        "quote_asset": "USDT",
+                    },
+                    {
+                        "symbol": "XRP/USDT",
+                        "display_name": "XRP / Tether",
+                        "base_asset": "XRP",
+                        "quote_asset": "USDT",
+                    },
+                    {
+                        "symbol": "ADA/USDT",
+                        "display_name": "Cardano / Tether",
+                        "base_asset": "ADA",
+                        "quote_asset": "USDT",
+                    },
+                    {
+                        "symbol": "DOGE/USDT",
+                        "display_name": "Dogecoin / Tether",
+                        "base_asset": "DOGE",
+                        "quote_asset": "USDT",
+                    },
+                    {
+                        "symbol": "AVAX/USDT",
+                        "display_name": "Avalanche / Tether",
+                        "base_asset": "AVAX",
+                        "quote_asset": "USDT",
+                    },
+                    {
+                        "symbol": "LINK/USDT",
+                        "display_name": "Chainlink / Tether",
+                        "base_asset": "LINK",
+                        "quote_asset": "USDT",
+                    },
+                    {
+                        "symbol": "TON/USDT",
+                        "display_name": "Toncoin / Tether",
+                        "base_asset": "TON",
+                        "quote_asset": "USDT",
+                    },
+                ],
+            },
+        },
+    },
     "forex": {
         "label": "Forex",
         "description": "Pares cambiais disponíveis para análise.",
