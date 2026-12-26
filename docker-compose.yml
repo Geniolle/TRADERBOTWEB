@@ -24,6 +24,7 @@ services:
       BINANCE_TRADING_API_SECRET: ${BINANCE_TRADING_API_SECRET:-}
       BINANCE_TRADING_BASE_URL: ${BINANCE_TRADING_BASE_URL:-https://testnet.binance.vision}
       BINANCE_TRADING_REQUIRE_TESTNET: ${BINANCE_TRADING_REQUIRE_TESTNET:-true}
+      ORDERS_API_TOKEN: ${ORDERS_API_TOKEN:-}
       DATABASE_URL: sqlite:////data/market_research_lab.db
       STAGE_TEST_RUN_COMMAND: python -m app.stage_tests.runner
       STAGE_TEST_AUTO_ORDER_ENABLED: "false"
@@ -42,7 +43,7 @@ services:
       - ./backend:/workspace/backend
       - C:/workspace-db/trader-bot-web:/data
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
   web:
     build:
@@ -54,6 +55,7 @@ services:
       CHOKIDAR_USEPOLLING: "true"
       VITE_API_BASE_URL: ""
       VITE_API_WS_BASE_URL: ""
+      VITE_ORDERS_API_TOKEN: ${ORDERS_API_TOKEN:-}
       VITE_CHART_STRATEGY_HIGHLIGHT_MIN_SCORE: "80"
       VITE_REALTIME_AUTO_ORDER_ENABLED: "true"
       VITE_REALTIME_AUTO_ORDER_MIN_SCORE: "100"

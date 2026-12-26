@@ -22,6 +22,7 @@ from app.services.binance_execution_service import (
     BinanceOrderValidationError,
     BinanceSpotExecutionService,
 )
+from app.stage_tests.strategy_mapper import get_default_parameters
 from app.stage_tests.catalog import (
     get_stage_test_strategy_keys,
     list_stage_test_strategies,
@@ -200,6 +201,16 @@ def validate_strategy(strategy: str) -> None:
         )
 
 
+def _validate_extra_args(strategy: str, extra_args: list[str]) -> None:
+    allowed = {key.replace("-", "_") for key in get_default_parameters(strategy)}
+    for token in extra_args:
+        if not token.startswith("--"):
+            continue
+        name = token[2:].strip().replace("-", "_")
+        if name not in allowed:
+            raise ValueError(f"extra_arg nao permitido para {strategy}: {token}")
+
+
 def build_stage_test_command(
     symbol: str,
     timeframe: str,
@@ -215,6 +226,7 @@ def build_stage_test_command(
             "Exemplo: python -m app.stage_tests.runner"
         )
 
+    _validate_extra_args(strategy, extra_args)
     command = shlex.split(base_command)
     command.extend(
         [

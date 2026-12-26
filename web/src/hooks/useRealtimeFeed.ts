@@ -17,6 +17,30 @@ type UseRealtimeFeedParams = {
 
 export type ProviderUpdateStatus = "idle" | "waiting" | "success" | "error";
 
+export type LiveStrategyStateItem = {
+  strategy_key: string;
+  state: "idle" | "armed" | "confirmed";
+  direction: "long" | "short" | null;
+  provisional: boolean;
+  reason: string;
+  metadata: Record<string, string>;
+};
+
+export type LiveStrategyStatesPayload = {
+  symbol: string;
+  timeframe: string;
+  provider: string;
+  forming_open_time: string | null;
+  states: LiveStrategyStateItem[];
+};
+
+function parseLiveStrategyStates(
+  raw: Record<string, unknown>,
+): LiveStrategyStatesPayload | null {
+  if (!Array.isArray(raw.states)) return null;
+  return raw as unknown as LiveStrategyStatesPayload;
+}
+
 type UseRealtimeFeedResult = {
   wsStatus: string;
   lastWsEvent: string;
@@ -27,6 +51,7 @@ type UseRealtimeFeedResult = {
   candlesRefreshCount: number | null;
   candlesRefreshReason: string;
   lastCandleTick: CandleTickState;
+  liveStrategyStates: LiveStrategyStatesPayload | null;
   providerErrorMessage: string;
   hasLoadedInitialCandles: boolean;
   lastProviderUpdateLog: string;
@@ -47,6 +72,7 @@ type RealtimeFeedState = {
   candlesRefreshCount: number | null;
   candlesRefreshReason: string;
   lastCandleTick: CandleTickState;
+  liveStrategyStates: LiveStrategyStatesPayload | null;
   providerErrorMessage: string;
   hasLoadedInitialCandles: boolean;
   lastProviderUpdateLog: string;
@@ -71,6 +97,7 @@ const DEFAULT_RESULT: Omit<RealtimeFeedState, "scopeKey"> = {
   candlesRefreshCount: null,
   candlesRefreshReason: "-",
   lastCandleTick: null,
+  liveStrategyStates: null,
   providerErrorMessage: "",
   hasLoadedInitialCandles: false,
   lastProviderUpdateLog: "Ainda sem atualização do provider.",
@@ -697,6 +724,20 @@ function useRealtimeFeed({
           return;
         }
 
+        if (nextEvent === "strategy_state") {
+          if (!isCurrentSubscription) return;
+
+          const payload = parseLiveStrategyStates(data);
+          if (!payload) return;
+
+          setState((prev) => ({
+            ...prev,
+            scopeKey: currentScopeKey,
+            liveStrategyStates: payload,
+          }));
+          return;
+        }
+
         if (nextEvent === "candle_tick") {
           if (!isCurrentSubscription) return;
 
@@ -906,6 +947,7 @@ function useRealtimeFeed({
       candlesRefreshCount: DEFAULT_RESULT.candlesRefreshCount,
       candlesRefreshReason: DEFAULT_RESULT.candlesRefreshReason,
       lastCandleTick: DEFAULT_RESULT.lastCandleTick,
+      liveStrategyStates: DEFAULT_RESULT.liveStrategyStates,
       providerErrorMessage: DEFAULT_RESULT.providerErrorMessage,
       hasLoadedInitialCandles: DEFAULT_RESULT.hasLoadedInitialCandles,
       lastProviderUpdateLog: DEFAULT_RESULT.lastProviderUpdateLog,
@@ -933,6 +975,8 @@ function useRealtimeFeed({
       visibleState?.candlesRefreshReason ?? DEFAULT_RESULT.candlesRefreshReason,
     lastCandleTick:
       visibleState?.lastCandleTick ?? DEFAULT_RESULT.lastCandleTick,
+    liveStrategyStates:
+      visibleState?.liveStrategyStates ?? DEFAULT_RESULT.liveStrategyStates,
     providerErrorMessage:
       visibleState?.providerErrorMessage ??
       DEFAULT_RESULT.providerErrorMessage,

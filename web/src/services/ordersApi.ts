@@ -1,4 +1,8 @@
-import { API_HTTP_BASE_URL } from "../constants/config";
+import { API_HTTP_BASE_URL, ORDERS_API_TOKEN } from "../constants/config";
+
+function withOrdersToken(headers: Record<string, string> = {}): Record<string, string> {
+  return ORDERS_API_TOKEN ? { ...headers, "X-Orders-Token": ORDERS_API_TOKEN } : headers;
+}
 
 type BinanceOrderApiErrorDetail = {
   message?: string;
@@ -139,9 +143,9 @@ export async function placeBinanceSpotOrder(
 ): Promise<BinanceSpotOrderResponsePayload> {
   const response = await fetch(`${API_HTTP_BASE_URL}/orders/binance/spot`, {
     method: "POST",
-    headers: {
+    headers: withOrdersToken({
       "Content-Type": "application/json",
-    },
+    }),
     body: JSON.stringify(payload),
   });
 
@@ -155,9 +159,9 @@ export async function confirmBinanceSpotOrderProposal(
     `${API_HTTP_BASE_URL}/orders/binance/spot/proposal/confirm`,
     {
       method: "POST",
-      headers: {
+      headers: withOrdersToken({
         "Content-Type": "application/json",
-      },
+      }),
       body: JSON.stringify(payload),
     },
   );
@@ -177,6 +181,7 @@ export async function fetchBinanceSpotOrderHistory(params: {
     `${API_HTTP_BASE_URL}/orders/binance/spot/all?${query.toString()}`,
     {
       method: "GET",
+      headers: withOrdersToken(),
     },
   );
 

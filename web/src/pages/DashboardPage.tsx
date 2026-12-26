@@ -369,6 +369,7 @@ export default function DashboardPage() {
     candlesRefreshCount,
     candlesRefreshReason,
     lastCandleTick,
+    liveStrategyStates,
     providerErrorMessage,
     hasLoadedInitialCandles,
     lastProviderUpdateLog,
@@ -807,6 +808,7 @@ export default function DashboardPage() {
           heartbeatMessage={heartbeatMessage}
           candlesRefreshCount={candlesRefreshCount}
           candlesRefreshReason={candlesRefreshReason}
+          liveStrategyStates={liveStrategyStates}
           lastCandleTick={lastCandleTick}
           indicatorSettings={settings}
           showStrategyOverlays={showStrategyOverlays}

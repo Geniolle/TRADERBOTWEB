@@ -12,21 +12,18 @@ function ChartMarketInfo({
   return (
     <div
       style={{
-        marginBottom: 16,
-        textAlign: "center",
-        fontSize: 14,
+        marginBottom: 8,
+        fontSize: 12,
         color: "#475569",
-        lineHeight: 1.7,
+        lineHeight: 1.5,
       }}
     >
-      <div>
-        <strong>Mercado:</strong> {marketLine}
-      </div>
-
+      <strong>Mercado:</strong> {marketLine}
       {activeIndicatorLabels.length > 0 && (
-        <div>
+        <>
+          {" · "}
           <strong>Indicadores:</strong> {activeIndicatorLabels.join(" • ")}
-        </div>
+        </>
       )}
     </div>
   );

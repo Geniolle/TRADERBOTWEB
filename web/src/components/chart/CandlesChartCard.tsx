@@ -17,6 +17,8 @@ import ChartCountdownBadge from "./ChartCountdownBadge";
 import ChartOverlays from "./ChartOverlays";
 import ChartSummary from "./ChartSummary";
 import ChartLegend from "./ChartLegend";
+import ChartLiveStrategyStates from "./ChartLiveStrategyStates";
+import type { LiveStrategyStatesPayload } from "../../hooks/useRealtimeFeed";
 import ChartEmptyState from "./ChartEmptyState";
 import ChartLoadingState from "./ChartLoadingState";
 import ChartStrategyHighlights from "./ChartStrategyHighlights";
@@ -52,6 +54,7 @@ type CandlesChartCardProps = {
   candlesRefreshCount: number | null;
   candlesRefreshReason: string;
   lastCandleTick: CandleTickState;
+  liveStrategyStates: LiveStrategyStatesPayload | null;
   indicatorSettings: IndicatorSettings;
   showStrategyOverlays: boolean;
   showDetails: boolean;
@@ -286,6 +289,7 @@ function getHeaderToneByCoverage(
 function CandlesChartCard(props: CandlesChartCardProps) {
   const {
     children,
+    liveStrategyStates,
     mainCardStyle,
     chartContainerRef,
     loadingCandles,
@@ -546,6 +550,10 @@ function CandlesChartCard(props: CandlesChartCardProps) {
                   {showOverlays && <ChartOverlays overlays={overlays} />}
                 </div>
               </div>
+
+              {showFooter && liveStrategyStates && (
+                <ChartLiveStrategyStates states={liveStrategyStates} />
+              )}
 
               {showFooter && (
                 <ChartLegend
