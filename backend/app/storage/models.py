@@ -248,6 +248,33 @@ class PaperTradeModel(Base):
     updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class PaperStrategyTradeModel(Base):
+    """Operação simulada do teste 70%: uma das seis estratégias do painel com score ≥ 70. Não envia ordem."""
+
+    __tablename__ = "paper_strategy_trades"
+    __table_args__ = (
+        UniqueConstraint("symbol", "timeframe", "strategy", "trigger_time", name="uq_paper_strategy_trade"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    symbol: Mapped[str] = mapped_column(String(50), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(20), nullable=False)
+    strategy: Mapped[str] = mapped_column(String(40), nullable=False)
+    trigger_time: Mapped[int] = mapped_column(Integer, nullable=False)  # epoch em segundos UTC, abertura do gatilho
+    side: Mapped[str] = mapped_column(String(10), nullable=False)
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    entry: Mapped[float] = mapped_column(Float, nullable=False)
+    stop: Mapped[float] = mapped_column(Float, nullable=False)
+    target: Mapped[float] = mapped_column(Float, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    gross_r: Mapped[float | None] = mapped_column(Float, nullable=True)
+    net_r: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fill_time: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    exit_time: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    exit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 Candle = CandleModel
 StrategyRun = StrategyRunModel
 StrategyCase = StrategyCaseModel

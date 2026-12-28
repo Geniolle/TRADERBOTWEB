@@ -17,6 +17,8 @@ type PaperTrade = {
   fill_time: number | null;
   exit_time: number | null;
   exit_price: number | null;
+  strategy?: string;
+  score?: number;
 };
 
 type PaperResponse = {
@@ -26,6 +28,8 @@ type PaperResponse = {
   pairs: { symbol: string; timeframe: string }[];
   trades: PaperTrade[];
   cumulative: { time: number; r: number }[];
+  strategy_trades?: PaperTrade[];
+  strategy_cumulative?: { time: number; r: number }[];
 };
 
 type Props = {
@@ -44,6 +48,14 @@ const STATUS_LABEL: Record<string, string> = {
   loss: "No stop",
   timeout: "Tempo esgotado",
   not_filled: "Não executada",
+};
+
+const STRATEGY_LABEL: Record<string, string> = {
+  crossover: "Cruzamento de Médias",
+  pullback: "Pullback",
+  range_breakout: "Rompimento de Range",
+  fade: "Fade",
+  mean_reversion: "Reversão à Média",
 };
 
 const CLOSED = new Set(["gain", "loss", "timeout"]);
@@ -117,6 +129,24 @@ export default function PaperTradesCard({ cardStyle, symbol, timeframe, livePric
     return { count: data.trades.length, closed: closed.length, total, wins };
   }, [data]);
 
+  const strategySummary = useMemo(() => {
+    if (!data) return null;
+    const items = data.strategy_trades ?? [];
+    const closed = items.filter((t) => CLOSED.has(t.status) && t.net_r !== null);
+    const total = closed.reduce((sum, t) => sum + (t.net_r ?? 0), 0);
+    return { count: items.length, closed: closed.length, total };
+  }, [data]);
+
+  const rows = useMemo(() => {
+    if (!data) return [];
+    const candidate = data.trades.map((t) => ({ ...t, origin: "Candidato" }));
+    const strategies = (data.strategy_trades ?? []).map((t) => ({
+      ...t,
+      origin: `${STRATEGY_LABEL[t.strategy ?? ""] ?? t.strategy} ${t.score ?? ""}%`,
+    }));
+    return [...candidate, ...strategies].sort((a, b) => b.trigger_time - a.trigger_time);
+  }, [data]);
+
   const pairsLabel = data?.pairs.map((p) => `${p.symbol} ${p.timeframe}`).join(" · ") ?? "";
 
   return (
@@ -135,8 +165,13 @@ export default function PaperTradesCard({ cardStyle, symbol, timeframe, livePric
             <div>Fechadas: {summary.closed} de {summary.count}</div>
             <div>Acertos: {summary.wins} de {summary.closed}</div>
             <div style={{ fontWeight: 700, color: summary.total >= 0 ? "#15803d" : "#b91c1c" }}>
-              Acumulado: {formatR(summary.total)}
+              Candidato acumulado: {formatR(summary.total)}
             </div>
+            {strategySummary ? (
+              <div style={{ marginTop: 4 }}>
+                Teste 70%: fechadas {strategySummary.closed} de {strategySummary.count} · {formatR(strategySummary.total)}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -149,16 +184,17 @@ export default function PaperTradesCard({ cardStyle, symbol, timeframe, livePric
         </div>
       ) : null}
 
-      {data && data.trades.length === 0 ? (
+      {data && rows.length === 0 ? (
         <p style={{ marginTop: 12, fontSize: 14, color: "#475569" }}>Nenhum gatilho desde o início do teste.</p>
       ) : null}
 
-      {data && data.trades.length > 0 ? (
+      {data && rows.length > 0 ? (
         <div style={{ marginTop: 12, overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
               <tr style={{ textAlign: "left", color: "#64748b" }}>
                 <th style={{ padding: "6px 8px" }}>Gatilho (UTC)</th>
+                <th style={{ padding: "6px 8px" }}>Origem</th>
                 <th style={{ padding: "6px 8px" }}>Par</th>
                 <th style={{ padding: "6px 8px" }}>Lado</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Entrada</th>
@@ -169,7 +205,7 @@ export default function PaperTradesCard({ cardStyle, symbol, timeframe, livePric
               </tr>
             </thead>
             <tbody>
-              {data.trades.map((trade) => {
+              {rows.map((trade) => {
                 const isLive = trade.symbol === symbol && trade.timeframe === timeframe;
                 const open = floatingR(trade, isLive ? livePrice : null);
                 const result =
@@ -181,6 +217,7 @@ export default function PaperTradesCard({ cardStyle, symbol, timeframe, livePric
                 return (
                   <tr key={trade.id} style={{ borderTop: "1px solid #eef2f7" }}>
                     <td style={{ padding: "6px 8px" }}>{formatUtc(trade.trigger_time)}</td>
+                    <td style={{ padding: "6px 8px" }}>{trade.origin}</td>
                     <td style={{ padding: "6px 8px" }}>
                       {trade.symbol} {trade.timeframe}
                     </td>
