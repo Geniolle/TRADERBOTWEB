@@ -3,8 +3,12 @@ import {
   LineStyle,
   createSeriesMarkers,
   type IChartApi,
+  type IPrimitivePaneRenderer,
+  type IPrimitivePaneView,
   type ISeriesApi,
+  type ISeriesPrimitive,
   type LineData,
+  type SeriesAttachedParameter,
   type SeriesMarker,
   type Time,
   type UTCTimestamp,
@@ -26,6 +30,7 @@ type Segment = { from: number; to: number; start: number; end: number };
 
 const at = (seconds: number) => seconds as UTCTimestamp;
 
+/** Forma na vela (sem texto). O texto fica no rótulo com linha guia. */
 export function buildTradeMarkers(
   trade: LabTrade,
   known: Set<number>,
@@ -39,24 +44,15 @@ export function buildTradeMarkers(
       shape: "circle",
       color: LAB_COLORS.waiting,
       size: 0.6,
-      text:
-        trade.status === "not_filled"
-          ? "Gatilho, não executou"
-          : trade.status === "armed"
-            ? "Armada"
-            : "Gatilho",
     });
   }
   if (trade.fill_time !== null && known.has(trade.fill_time)) {
-    // Só no gráfico de 1d a execução vem um dia ou mais depois do gatilho.
-    const daily = trade.fill_time - trade.trigger_time >= 86400;
     markers.push({
       time: at(trade.fill_time),
       position: buy ? "belowBar" : "aboveBar",
       shape: buy ? "arrowUp" : "arrowDown",
       color: LAB_COLORS.entry,
       size: 1.4,
-      text: `${buy ? "Comprou" : "Vendeu"} ${formatAxisTick(trade.fill_time, daily ? 2 : 3)}`,
     });
   }
   if (
@@ -70,15 +66,190 @@ export function buildTradeMarkers(
       shape: "square",
       color: (trade.net_r ?? 0) > 0 ? LAB_COLORS.gain : LAB_COLORS.loss,
       size: 1,
-      text: `Saiu ${formatR(trade.net_r)}`,
     });
   }
   return markers.sort((a, b) => Number(a.time) - Number(b.time));
 }
 
-function toLineData(segment: Segment | null, known: Set<number>): LineData<Time>[] {
+export type Callout = {
+  time: number;
+  price: number;
+  above: boolean;
+  text: string;
+  color: string;
+};
+
+/** Textos dos marcadores, cada um ancorado no preço da vela. */
+export function buildTradeCallouts(
+  trade: LabTrade,
+  known: Set<number>,
+  candle: (time: number) => { high: number; low: number } | undefined,
+): Callout[] {
+  const buy = trade.side === "buy";
+  const out: Callout[] = [];
+  if (known.has(trade.trigger_time)) {
+    const bar = candle(trade.trigger_time);
+    out.push({
+      time: trade.trigger_time,
+      price: bar ? (buy ? bar.high : bar.low) : trade.entry,
+      above: buy,
+      color: LAB_COLORS.waiting,
+      text:
+        trade.status === "not_filled"
+          ? "Gatilho, não executou"
+          : trade.status === "armed"
+            ? "Armada"
+            : "Gatilho",
+    });
+  }
+  if (trade.fill_time !== null && known.has(trade.fill_time)) {
+    // Só no gráfico de 1d a execução vem um dia ou mais depois do gatilho.
+    const daily = trade.fill_time - trade.trigger_time >= 86400;
+    out.push({
+      time: trade.fill_time,
+      price: trade.fill_price ?? trade.entry,
+      above: !buy,
+      color: LAB_COLORS.entry,
+      text: `${buy ? "Comprou" : "Vendeu"} ${formatAxisTick(trade.fill_time, daily ? 2 : 3)}`,
+    });
+  }
+  if (
+    trade.fill_time !== null &&
+    trade.exit_time !== null &&
+    known.has(trade.exit_time)
+  ) {
+    const bar = candle(trade.exit_time);
+    out.push({
+      time: trade.exit_time,
+      price:
+        trade.exit_price ?? (bar ? (buy ? bar.high : bar.low) : trade.target),
+      above: buy,
+      color: (trade.net_r ?? 0) > 0 ? LAB_COLORS.gain : LAB_COLORS.loss,
+      text: `Saiu ${formatR(trade.net_r)}`,
+    });
+  }
+  return out;
+}
+
+/** Desenha rótulos afastados da vela, com linha fina e seta até o preço. */
+class CalloutOverlay implements ISeriesPrimitive<Time> {
+  private chart: IChartApi | null = null;
+  private series: ISeriesApi<"Candlestick"> | null = null;
+  private refresh: (() => void) | null = null;
+  private items: Callout[] = [];
+  private readonly view: IPrimitivePaneView = {
+    zOrder: () => "top",
+    renderer: () => this.renderer,
+  };
+  private readonly renderer: IPrimitivePaneRenderer = {
+    draw: (target) => {
+      target.useMediaCoordinateSpace(({ context }) => this.drawAll(context));
+    },
+  };
+
+  attached({ chart, series, requestUpdate }: SeriesAttachedParameter<Time>) {
+    this.chart = chart as IChartApi;
+    this.series = series as ISeriesApi<"Candlestick">;
+    this.refresh = requestUpdate;
+  }
+
+  detached() {
+    this.chart = null;
+    this.series = null;
+    this.refresh = null;
+  }
+
+  setItems(items: Callout[]) {
+    this.items = items;
+    this.refresh?.();
+  }
+
+  updateAllViews() {}
+
+  paneViews() {
+    return [this.view];
+  }
+
+  private drawAll(ctx: CanvasRenderingContext2D) {
+    if (!this.chart || !this.series || this.items.length === 0) return;
+    const timeScale = this.chart.timeScale();
+    const placed: { x: number; w: number; slot: number; above: boolean }[] = [];
+    const LABEL_H = 18;
+    const STEP = 22;
+    const BASE = 34;
+
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+
+    const points = this.items
+      .map((item) => {
+        const x = timeScale.timeToCoordinate(at(item.time));
+        const y = this.series!.priceToCoordinate(item.price);
+        return x === null || y === null
+          ? null
+          : { item, x: Number(x), y: Number(y) };
+      })
+      .filter((p): p is { item: Callout; x: number; y: number } => p !== null)
+      .sort((a, b) => a.x - b.x);
+
+    for (const { item, x, y } of points) {
+      const w = ctx.measureText(item.text).width + 12;
+      // Primeiro nível livre do mesmo lado, sem sobrepor rótulo já colocado.
+      let slot = 0;
+      while (
+        placed.some(
+          (p) =>
+            p.above === item.above &&
+            p.slot === slot &&
+            Math.abs(p.x - x) < (p.w + w) / 2 + 4,
+        )
+      ) {
+        slot += 1;
+      }
+      placed.push({ x, w, slot, above: item.above });
+
+      const dir = item.above ? -1 : 1;
+      const cy = y + dir * (BASE + slot * STEP);
+      const edge = cy - dir * (LABEL_H / 2);
+
+      ctx.strokeStyle = item.color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, edge);
+      ctx.lineTo(x, y + dir * 4);
+      ctx.stroke();
+
+      // Seta até a vela.
+      ctx.fillStyle = item.color;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 4, y + dir * 7);
+      ctx.lineTo(x + 4, y + dir * 7);
+      ctx.closePath();
+      ctx.fill();
+
+      const left = x - w / 2;
+      const top = cy - LABEL_H / 2;
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = item.color;
+      ctx.beginPath();
+      ctx.roundRect(left, top, w, LABEL_H, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = item.color;
+      ctx.fillText(item.text, x, cy);
+    }
+  }
+}
+
+function toLineData(
+  segment: Segment | null,
+  known: Set<number>,
+): LineData<Time>[] {
   if (!segment || !known.has(segment.from) || !known.has(segment.to)) return [];
-  if (segment.to <= segment.from) return [{ time: at(segment.from), value: segment.start }];
+  if (segment.to <= segment.from)
+    return [{ time: at(segment.from), value: segment.start }];
   return [
     { time: at(segment.from), value: segment.start },
     { time: at(segment.to), value: segment.end },
@@ -91,6 +262,8 @@ export function createLabTradeLayer(
   candleSeries: ISeriesApi<"Candlestick">,
 ) {
   const markers = createSeriesMarkers(candleSeries, []);
+  const callouts = new CalloutOverlay();
+  candleSeries.attachPrimitive(callouts);
 
   const line = (color: string, title: string, style: LineStyle, width: 1 | 2) =>
     chart.addSeries(LineSeries, {
@@ -115,8 +288,9 @@ export function createLabTradeLayer(
       const known = new Set(times);
       const lastTime = times[times.length - 1] ?? 0;
       const focus =
-        trades.find((item) => item.id === focusId && known.has(item.trigger_time)) ??
-        null;
+        trades.find(
+          (item) => item.id === focusId && known.has(item.trigger_time),
+        ) ?? null;
 
       const level = (price: number): Segment | null =>
         focus && {
@@ -166,6 +340,18 @@ export function createLabTradeLayer(
         [...points, ...(focus ? buildTradeMarkers(focus, known) : [])].sort(
           (a, b) => Number(a.time) - Number(b.time),
         ),
+      );
+
+      const bars = new Map<number, { high: number; low: number }>();
+      for (const bar of candleSeries.data() as {
+        time: Time;
+        high: number;
+        low: number;
+      }[]) {
+        bars.set(Number(bar.time), { high: bar.high, low: bar.low });
+      }
+      callouts.setItems(
+        focus ? buildTradeCallouts(focus, known, (time) => bars.get(time)) : [],
       );
     },
   };
