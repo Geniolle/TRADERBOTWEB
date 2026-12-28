@@ -131,3 +131,19 @@ def test_schema_upgrade_adds_taker_column_once(tmp_path):
     with engine.connect() as conn:
         columns = [row[1] for row in conn.exec_driver_sql("PRAGMA table_info(lab_candles)")]
     assert columns.count("taker_buy_volume") == 1
+
+
+def test_forex_pages_cover_the_whole_history_not_just_the_latest(monkeypatch, db_factory):
+    """A Twelve Data devolve as últimas velas até o end_date. Cada página precisa de uma janela própria."""
+    monkeypatch.setattr(sync.time, "sleep", lambda seconds: None)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    start = now - timedelta(days=sync.HISTORY_DAYS["1h"])
+
+    class LatestOnly(_FakeTwelveData):
+        def fetch_page(self, symbol, timeframe, start_at, end_at):
+            # Imita a API: devolve as últimas velas da janela, no máximo a página.
+            bars = super().fetch_page(symbol, timeframe, start_at, end_at)
+            return bars[-PAGE_BARS:]
+
+    saved = sync.sync_series_twelvedata(LatestOnly(start, now), "EUR/USD", "1h")
+    assert saved > 8000

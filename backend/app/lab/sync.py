@@ -21,6 +21,8 @@ SYMBOLS = ("BTC/USDT", "ETH/USDT", "EUR/USD")
 # Estes vêm da Twelve Data. Ela tem limite diário: uma consulta por hora e tempo gráfico.
 TWELVEDATA_SYMBOLS = frozenset({"EUR/USD"})
 TD_REFRESH_SECONDS = 3600
+# A Twelve Data não tem 3m. Sem isto, o sync tenta e falha a cada hora.
+TD_UNSUPPORTED = frozenset({"3m"})
 TD_THROTTLE_SECONDS = 10  # plano gratuito: 8 por minuto; 10 s deixa margem (6 por minuto)
 TIMEFRAMES = {
     "1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400,
@@ -89,7 +91,9 @@ def sync_series_twelvedata(provider: TwelveDataProvider, symbol: str, timeframe:
     cursor = last + step if last is not None else int(now) - HISTORY_DAYS[timeframe] * 86400
     saved = 0
     while cursor + step + CLOSE_MARGIN_SECONDS <= now:
-        page = provider.fetch_page(symbol, timeframe, _utc(cursor), _utc(int(now)))
+        # A Twelve Data devolve as ÚLTIMAS velas até o end_date: a janela tem que caber numa página.
+        page_end = min(now, cursor + PAGE_BARS * step)
+        page = provider.fetch_page(symbol, timeframe, _utc(cursor), _utc(int(page_end)))
         time.sleep(TD_THROTTLE_SECONDS)
         if not page:
             # Sem velas nesta janela, por exemplo fim de semana no forex. Pula a janela.
@@ -158,6 +162,8 @@ def run_sync_loop() -> None:
             for timeframe in TIMEFRAMES:
                 try:
                     if symbol in TWELVEDATA_SYMBOLS:
+                        if timeframe in TD_UNSUPPORTED:
+                            continue
                         saved = _sync_twelvedata_if_due(symbol, timeframe)
                     else:
                         saved = sync_series(provider, symbol, timeframe)
