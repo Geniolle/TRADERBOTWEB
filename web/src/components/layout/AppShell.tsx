@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+
+const SIDEBAR_KEY = "tbw.sidebarHidden";
 
 type AppPath = "/" | "/laboratorio" | "/stage-tests";
 
@@ -48,6 +50,25 @@ export default function AppShell({
   mainPadding = 24,
   children,
 }: Props) {
+  const [hidden, setHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === "1";
+    } catch {
+      // Sem localStorage: a barra começa visível.
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, hidden ? "1" : "0");
+    } catch {
+      // Sem localStorage: a escolha vale só nesta carga da página.
+    }
+  }, [hidden]);
+
+  const toggle = () => setHidden((value) => !value);
+
   return (
     <div
       style={{
@@ -64,6 +85,7 @@ export default function AppShell({
           alignItems: "stretch",
         }}
       >
+        {!hidden && (
         <aside
           style={{
             width: sidebarWidth,
@@ -86,10 +108,33 @@ export default function AppShell({
           >
             <div
               style={{
+                position: "relative",
                 padding: "24px 20px 16px 20px",
                 borderBottom: "1px solid #eef2f7",
               }}
             >
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label="Ocultar barra lateral"
+                title="Ocultar barra lateral"
+                style={{
+                  position: "absolute",
+                  top: 12,
+                  right: 12,
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  border: "1px solid #dbe2ea",
+                  background: "#ffffff",
+                  color: "#0f172a",
+                  cursor: "pointer",
+                  fontSize: 16,
+                  lineHeight: 1,
+                }}
+              >
+                «
+              </button>
               <h1
                 style={{
                   margin: 0,
@@ -141,6 +186,33 @@ export default function AppShell({
             ) : null}
           </div>
         </aside>
+        )}
+
+        {hidden && (
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label="Exibir barra lateral"
+            title="Exibir barra lateral"
+            style={{
+              position: "fixed",
+              top: 12,
+              left: 12,
+              zIndex: 10,
+              width: 36,
+              height: 36,
+              borderRadius: 8,
+              border: "1px solid #dbe2ea",
+              background: "#ffffff",
+              color: "#0f172a",
+              cursor: "pointer",
+              fontSize: 18,
+              lineHeight: 1,
+            }}
+          >
+            ☰
+          </button>
+        )}
 
         <main
           style={{
