@@ -21,7 +21,7 @@ SYMBOLS = ("BTC/USDT", "ETH/USDT", "EUR/USD")
 # Estes vêm da Twelve Data. Ela tem limite diário: uma consulta por hora e tempo gráfico.
 TWELVEDATA_SYMBOLS = frozenset({"EUR/USD"})
 TD_REFRESH_SECONDS = 3600
-TD_THROTTLE_SECONDS = 8  # plano gratuito: 8 consultas por minuto
+TD_THROTTLE_SECONDS = 10  # plano gratuito: 8 por minuto; 10 s deixa margem (6 por minuto)
 TIMEFRAMES = {
     "1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400,
 }

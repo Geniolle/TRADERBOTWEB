@@ -33,8 +33,8 @@ def ensure_naive_utc(value: datetime) -> datetime:
 
 
 # O plano gratuito permite 8 consultas por minuto e 800 por dia. Uma consulta a cada
-# 5 minutos usa cerca de 288 créditos por dia para cada par e tempo gráfico abertos.
-REFRESH_INTERVAL = timedelta(minutes=5)
+# 15 minutos usa cerca de 96 créditos por dia para cada par e tempo gráfico abertos.
+REFRESH_INTERVAL = timedelta(minutes=15)
 PROVIDER_NAME = "twelvedata"
 PAGE_BARS = 5000
 
