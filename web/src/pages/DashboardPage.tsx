@@ -3,8 +3,10 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import ApiStatusCard from "../components/api/ApiStatusCard";
 import SelectedCaseCard from "../components/cases/SelectedCaseCard";
 import CandlesChartCard from "../components/chart/CandlesChartCard";
+import { getCurrentPrice } from "../components/chart/hooks/useCurrentPrice";
 import ChartDiagnosticsCard from "../components/diagnostics/ChartDiagnosticsCard";
 import AppShell from "../components/layout/AppShell";
+import PaperTradesCard from "../components/paper/PaperTradesCard";
 import MarketFiltersCard from "../components/market/MarketFiltersCard";
 import RunCasesCard from "../components/runs/RunCasesCard";
 import RunHistoryCard from "../components/runs/RunHistoryCard";
@@ -842,6 +844,13 @@ export default function DashboardPage() {
             onFocus={setPickedTradeId}
           />
         </CandlesChartCard>
+
+        <PaperTradesCard
+          cardStyle={mainCardStyle}
+          symbol={effectiveChartSymbol}
+          timeframe={effectiveChartTimeframe}
+          livePrice={getCurrentPrice(candles, lastCandleTick)}
+        />
 
         <RunHistoryCard
           sidebarCardStyle={mainCardStyle}
