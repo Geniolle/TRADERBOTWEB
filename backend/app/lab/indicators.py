@@ -20,11 +20,17 @@ class Candles:
     low: array
     close: array
     volume: array
+    taker_buy: array | None = None  # volume comprado a mercado; nan quando não há dado
 
     @classmethod
-    def from_rows(cls, rows: Sequence[Sequence[float]]) -> "Candles":
-        columns = list(zip(*rows)) if rows else [()] * 6
-        return cls(array("q", columns[0]), *(array("d", column) for column in columns[1:6]))
+    def from_rows(cls, rows: Sequence[Sequence[float | None]]) -> "Candles":
+        columns = list(zip(*rows)) if rows else [()] * 7
+        taker = columns[6] if len(columns) > 6 else ()
+        return cls(
+            array("q", columns[0]),
+            *(array("d", column) for column in columns[1:6]),
+            array("d", (nan if value is None else value for value in (taker or (None,) * len(rows)))),
+        )
 
     def __len__(self) -> int:
         return len(self.time)

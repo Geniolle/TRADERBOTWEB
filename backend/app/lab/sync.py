@@ -3,18 +3,25 @@
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 
 from app.core.logging import get_logger
+from app.core.settings import get_settings
 from app.providers.binance import BinanceProvider
+from app.providers.twelvedata import PAGE_BARS, TwelveDataProvider
 from app.storage.database import SessionLocal
 from app.storage.models import LabCandleModel
 
 logger = get_logger(__name__)
 
-SYMBOLS = ("BTC/USDT", "ETH/USDT")
+SYMBOLS = ("BTC/USDT", "ETH/USDT", "EUR/USD")
+# Estes vêm da Twelve Data. Ela tem limite diário: uma consulta por hora e tempo gráfico.
+TWELVEDATA_SYMBOLS = frozenset({"EUR/USD"})
+TD_REFRESH_SECONDS = 3600
+TD_THROTTLE_SECONDS = 8  # plano gratuito: 8 consultas por minuto
 TIMEFRAMES = {
     "1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400,
 }
@@ -25,6 +32,15 @@ HISTORY_DAYS = {
 }
 CLOSE_MARGIN_SECONDS = 2
 POLL_SECONDS = 10
+_td_last_sync: dict[tuple[str, str], float] = {}
+
+
+def ensure_schema(engine) -> None:
+    """create_all não altera tabela que já existe. Acrescenta a coluna nova se ela faltar."""
+    with engine.begin() as conn:
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(lab_candles)")}
+        if columns and "taker_buy_volume" not in columns:
+            conn.exec_driver_sql("ALTER TABLE lab_candles ADD COLUMN taker_buy_volume FLOAT")
 
 
 def last_open_time(symbol: str, timeframe: str) -> int | None:
@@ -50,10 +66,68 @@ def closed_rows(symbol: str, timeframe: str, page: list, now: float) -> list[dic
             "low": float(item[3]),
             "close": float(item[4]),
             "volume": float(item[5]),
+            "taker_buy_volume": float(item[9]) if len(item) > 9 else None,
         }
         for item in page
         if item[0] // 1000 + step + CLOSE_MARGIN_SECONDS <= now
     ]
+
+
+def _utc(epoch: int) -> datetime:
+    return datetime.fromtimestamp(epoch, UTC).replace(tzinfo=None)
+
+
+def _epoch(value: datetime) -> int:
+    return int(value.replace(tzinfo=UTC).timestamp())
+
+
+def sync_series_twelvedata(provider: TwelveDataProvider, symbol: str, timeframe: str) -> int:
+    """Baixa o que falta pela Twelve Data, uma página de até 5000 velas por consulta."""
+    step = TIMEFRAMES[timeframe]
+    now = time.time()
+    last = last_open_time(symbol, timeframe)
+    cursor = last + step if last is not None else int(now) - HISTORY_DAYS[timeframe] * 86400
+    saved = 0
+    while cursor + step + CLOSE_MARGIN_SECONDS <= now:
+        page = provider.fetch_page(symbol, timeframe, _utc(cursor), _utc(int(now)))
+        time.sleep(TD_THROTTLE_SECONDS)
+        if not page:
+            # Sem velas nesta janela, por exemplo fim de semana no forex. Pula a janela.
+            cursor += step * PAGE_BARS
+            continue
+        rows = [
+            {
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "open_time": _epoch(candle.open_time),
+                "open": float(candle.open),
+                "high": float(candle.high),
+                "low": float(candle.low),
+                "close": float(candle.close),
+                "volume": float(candle.volume),
+                "taker_buy_volume": None,  # a Twelve Data não separa compra de venda
+            }
+            for candle in page
+            if _epoch(candle.open_time) + step + CLOSE_MARGIN_SECONDS <= now
+        ]
+        if rows:
+            with SessionLocal() as db:
+                db.execute(insert(LabCandleModel).on_conflict_do_nothing(), rows)
+                db.commit()
+            saved += len(rows)
+        cursor = max(cursor + step, _epoch(page[-1].open_time) + step)
+    return saved
+
+
+def _sync_twelvedata_if_due(symbol: str, timeframe: str) -> int:
+    if not get_settings().twelvedata_api_key:
+        return 0
+    key = (symbol, timeframe)
+    now = time.time()
+    if now - _td_last_sync.get(key, 0.0) < TD_REFRESH_SECONDS:
+        return 0
+    _td_last_sync[key] = now
+    return sync_series_twelvedata(TwelveDataProvider(), symbol, timeframe)
 
 
 def sync_series(provider: BinanceProvider, symbol: str, timeframe: str) -> int:
@@ -83,7 +157,10 @@ def run_sync_loop() -> None:
         for symbol in SYMBOLS:
             for timeframe in TIMEFRAMES:
                 try:
-                    saved = sync_series(provider, symbol, timeframe)
+                    if symbol in TWELVEDATA_SYMBOLS:
+                        saved = _sync_twelvedata_if_due(symbol, timeframe)
+                    else:
+                        saved = sync_series(provider, symbol, timeframe)
                     if saved > 1:
                         logger.info("[LAB] %s %s: %s velas gravadas", symbol, timeframe, saved)
                 except Exception:

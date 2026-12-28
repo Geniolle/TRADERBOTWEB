@@ -51,6 +51,16 @@ class CandleModel(Base):
     )
 
 
+class ProviderUsageModel(Base):
+    """Créditos gastos por provider em cada dia UTC."""
+
+    __tablename__ = "provider_usage"
+
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(50), primary_key=True)
+    credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class LabCandleModel(Base):
     """Histórico longo do laboratório. Separado de `candles`, que os Stage Tests leem inteira."""
 
@@ -65,6 +75,8 @@ class LabCandleModel(Base):
     low: Mapped[float] = mapped_column(Float, nullable=False)
     close: Mapped[float] = mapped_column(Float, nullable=False)
     volume: Mapped[float] = mapped_column(Float, nullable=False)
+    # Volume comprado a mercado (agressor). Binance informa; a Twelve Data não. Nulo = sem dado.
+    taker_buy_volume: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class StrategyRunModel(Base):

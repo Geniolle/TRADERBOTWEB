@@ -58,7 +58,10 @@ def _load(symbol: str, timeframe: str) -> Candles:
     model = LabCandleModel
     with SessionLocal() as db:
         rows = db.execute(
-            select(model.open_time, model.open, model.high, model.low, model.close, model.volume)
+            select(
+                model.open_time, model.open, model.high, model.low, model.close, model.volume,
+                model.taker_buy_volume,
+            )
             .where(model.symbol == symbol, model.timeframe == timeframe)
             .order_by(model.open_time)
         ).all()

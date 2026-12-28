@@ -10,7 +10,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.core.settings import get_settings
 from app.models.domain.candle import Candle
 from app.providers.factory import MarketDataProviderFactory
-from app.providers.twelvedata import ProviderQuotaExceededError
+from app.providers.twelvedata import REFRESH_INTERVAL, ProviderQuotaExceededError
 from app.services.candle_sync import CandleSyncService
 from app.services.live_strategy_state import (
     LIVE_STATE_WINDOW,
@@ -246,14 +246,18 @@ def build_tick_from_last_closed(symbol: str, timeframe: str, provider_name: str)
     }
 
 
-def try_build_live_tick(symbol: str, timeframe: str, provider_name: str) -> dict | None:
+def try_build_live_tick(
+    symbol: str, timeframe: str, provider_name: str
+) -> tuple[dict | None, list[Candle]]:
+    """Devolve a vela em formação e as velas anteriores a ela, já com os valores finais."""
     provider = MarketDataProviderFactory().get_provider(provider_name)
 
     now = ensure_naive_utc(datetime.utcnow())
     candle_delta = timeframe_to_timedelta(timeframe)
     current_bucket_open = floor_time_to_bucket(now, timeframe)
 
-    request_start = current_bucket_open - candle_delta
+    # Cobre as velas que fecharam entre duas consultas da Twelve Data.
+    request_start = current_bucket_open - max(candle_delta, REFRESH_INTERVAL * 2)
     request_end = now
 
     candles = provider.get_historical_candles(
@@ -264,12 +268,12 @@ def try_build_live_tick(symbol: str, timeframe: str, provider_name: str) -> dict
     )
 
     if not candles:
-        return None
+        return None, []
 
     latest = candles[-1]
     latest_open = normalize_datetime(latest.open_time)
 
-    return {
+    tick = {
         "symbol": symbol,
         "timeframe": timeframe,
         "open_time": latest_open.isoformat(),
@@ -286,6 +290,7 @@ def try_build_live_tick(symbol: str, timeframe: str, provider_name: str) -> dict
         "is_delayed": latest_open < current_bucket_open,
         "is_mock": provider.provider_name() == "mock",
     }
+    return tick, candles[:-1]
 
 
 def _safe_decimal(value: object, default: str = "0") -> Decimal:
@@ -312,6 +317,14 @@ def _parse_tick_open_time(value: object) -> datetime | None:
         return None
 
     return normalize_datetime(parsed)
+
+
+def persist_closed_candles(candles: list[Candle]) -> None:
+    session = SessionLocal()
+    try:
+        CandleRepository().save_many(session=session, candles=candles)
+    finally:
+        session.close()
 
 
 def persist_live_tick(symbol: str, timeframe: str, provider_name: str, tick: dict) -> None:
@@ -466,7 +479,7 @@ async def websocket_feed(websocket: WebSocket) -> None:
 
         while True:
             try:
-                tick = try_build_live_tick(symbol, timeframe, provider_name)
+                tick, previous_candles = try_build_live_tick(symbol, timeframe, provider_name)
             except ProviderQuotaExceededError as exc:
                 fallback_tick = build_tick_from_last_closed(symbol, timeframe, provider_name)
 
@@ -566,6 +579,7 @@ async def websocket_feed(websocket: WebSocket) -> None:
                         # A new bar started, so the previous one has closed: reload closed bars.
                         current_forming_open = tick["open_time"]
                         try:
+                            persist_closed_candles(previous_candles)
                             sync_recent_closed_candles(symbol, timeframe, provider_name)
                             reloaded = load_initial_candles(symbol, timeframe, provider_name)
                             closed_candles = [
