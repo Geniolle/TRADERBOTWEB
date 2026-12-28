@@ -65,6 +65,12 @@ function formatUtc(seconds: number | null): string {
   return new Date(seconds * 1000).toISOString().slice(5, 16).replace("T", " ");
 }
 
+// Preço com casas certas: forex (abaixo de 100) com 5 casas, cripto com 2.
+function formatPrice(value: number): string {
+  const digits = Math.abs(value) >= 100 ? 2 : 5;
+  return value.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
 function formatR(value: number, digits = 2): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}R`;
 }
@@ -201,19 +207,21 @@ export default function PaperTradesCard({ cardStyle, symbol, timeframe, livePric
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Stop</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Alvo</th>
                 <th style={{ padding: "6px 8px" }}>Situação</th>
-                <th style={{ padding: "6px 8px", textAlign: "right" }}>Resultado</th>
+                <th style={{ padding: "6px 8px", textAlign: "right" }}>Bruto</th>
+                <th style={{ padding: "6px 8px", textAlign: "right" }}>Líquido</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((trade) => {
                 const isLive = trade.symbol === symbol && trade.timeframe === timeframe;
                 const open = floatingR(trade, isLive ? livePrice : null);
-                const result =
-                  trade.net_r !== null && CLOSED.has(trade.status)
-                    ? formatR(trade.net_r)
-                    : open !== null
-                      ? `${formatR(open)} (aberto, bruto)`
-                      : "-";
+                const closed = trade.net_r !== null && CLOSED.has(trade.status);
+                const gross = closed
+                  ? formatR(trade.gross_r ?? 0)
+                  : open !== null
+                    ? `${formatR(open)} (aberto)`
+                    : "-";
+                const net = closed ? formatR(trade.net_r ?? 0) : "-";
                 return (
                   <tr key={trade.id} style={{ borderTop: "1px solid #eef2f7" }}>
                     <td style={{ padding: "6px 8px" }}>{formatUtc(trade.trigger_time)}</td>
@@ -222,11 +230,12 @@ export default function PaperTradesCard({ cardStyle, symbol, timeframe, livePric
                       {trade.symbol} {trade.timeframe}
                     </td>
                     <td style={{ padding: "6px 8px" }}>{trade.side === "buy" ? "Compra" : "Venda"}</td>
-                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{trade.entry}</td>
-                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{trade.stop}</td>
-                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{trade.target}</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{formatPrice(trade.entry)}</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{formatPrice(trade.stop)}</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{formatPrice(trade.target)}</td>
                     <td style={{ padding: "6px 8px" }}>{STATUS_LABEL[trade.status] ?? trade.status}</td>
-                    <td style={{ padding: "6px 8px", textAlign: "right", fontWeight: 600 }}>{result}</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{gross}</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right", fontWeight: 600 }}>{net}</td>
                   </tr>
                 );
               })}
