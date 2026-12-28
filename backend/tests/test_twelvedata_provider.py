@@ -128,3 +128,12 @@ def test_live_tick_returns_bars_closed_since_last_refresh(api):
 
     assert tick["open_time"] == opens[-1].isoformat()
     assert [candle.open_time for candle in previous] == opens[:-1]
+
+
+def test_api_key_is_sent_as_query_parameter(api, monkeypatch):
+    monkeypatch.setattr(
+        twelvedata, "get_settings", lambda: Settings(twelvedata_api_key="chave-de-teste")
+    )
+    api["payload"] = {"values": []}
+    _fetch(_now() - timedelta(hours=1), _now())
+    assert parse_qs(urlparse(api["urls"][0]).query)["apikey"] == ["chave-de-teste"]

@@ -162,6 +162,7 @@ class TwelveDataProvider(BaseMarketDataProvider):
             "end_date": normalized_end_at.strftime("%Y-%m-%d %H:%M:%S"),
             "outputsize": outputsize,
             "timezone": "UTC",
+            "apikey": self.settings.twelvedata_api_key,
             "order": "asc",
             "format": "JSON",
         }
@@ -171,7 +172,6 @@ class TwelveDataProvider(BaseMarketDataProvider):
         request = Request(
             url,
             headers={
-                "Authorization": f"apikey {self.settings.twelvedata_api_key}",
                 "Accept": "application/json",
                 "User-Agent": (
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
