@@ -155,6 +155,16 @@ def sync_series(provider: BinanceProvider, symbol: str, timeframe: str) -> int:
     return saved
 
 
+def _refresh_paper_trades() -> None:
+    # Import local: o módulo de operações simuladas depende do serviço do laboratório, que depende deste arquivo.
+    try:
+        from app.lab import paper
+
+        paper.refresh()
+    except Exception:
+        logger.exception("[PAPER] Falha ao atualizar operações simuladas")
+
+
 def run_sync_loop() -> None:
     provider = BinanceProvider()
     while True:
@@ -171,4 +181,5 @@ def run_sync_loop() -> None:
                         logger.info("[LAB] %s %s: %s velas gravadas", symbol, timeframe, saved)
                 except Exception:
                     logger.exception("[LAB] Falha ao sincronizar %s %s", symbol, timeframe)
+        _refresh_paper_trades()
         time.sleep(POLL_SECONDS)

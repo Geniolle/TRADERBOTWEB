@@ -8,6 +8,7 @@ from app.api.v1.endpoints.catalog import router as catalog_router
 from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.lab import router as lab_router
 from app.api.v1.endpoints.orders import router as orders_router
+from app.api.v1.endpoints.paper import router as paper_router
 from app.api.v1.endpoints.providers import router as providers_router
 from app.api.v1.endpoints.run_cases import router as run_cases_router
 from app.api.v1.endpoints.simulation_sessions import router as simulation_sessions_router
@@ -30,6 +31,7 @@ api_router.include_router(
 )
 api_router.include_router(strategies_router)
 api_router.include_router(lab_router)
+api_router.include_router(paper_router)
 api_router.include_router(simulation_sessions_router)
 api_router.include_router(runs_router)
 api_router.include_router(batch_runs_router)
