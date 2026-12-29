@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import DashboardPage from "./pages/DashboardPage";
+import LearningPage from "./pages/LearningPage";
 import LaboratorioPage from "./pages/LaboratorioPage";
 import StageTestsPage from "./pages/StageTestsPage";
 
@@ -27,11 +28,18 @@ function App() {
   }, []);
 
   const normalizedPathname = useMemo(() => {
-    if (pathname === "/stage-tests" || pathname === "/laboratorio") return pathname;
+    if (
+      pathname === "/stage-tests" ||
+      pathname === "/laboratorio" ||
+      pathname === "/aprendizado"
+    ) {
+      return pathname;
+    }
     return "/";
   }, [pathname]);
 
   if (normalizedPathname === "/laboratorio") return <LaboratorioPage />;
+  if (normalizedPathname === "/aprendizado") return <LearningPage />;
   if (normalizedPathname === "/stage-tests") return <StageTestsPage />;
   return <DashboardPage />;
 }

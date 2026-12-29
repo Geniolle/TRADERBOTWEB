@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 const SIDEBAR_KEY = "tbw.sidebarHidden";
 const RAIL_WIDTH = 56;
 
-type AppPath = "/" | "/laboratorio" | "/stage-tests";
+type AppPath = "/" | "/laboratorio" | "/aprendizado" | "/stage-tests";
 
 type Props = {
   sectionLabel: string;
@@ -205,6 +205,11 @@ export default function AppShell({
                   href="/laboratorio"
                   label="Laboratório"
                   active={activePath === "/laboratorio"}
+                />
+                <NavLink
+                  href="/aprendizado"
+                  label="Aprendizado"
+                  active={activePath === "/aprendizado"}
                 />
               </div>
 

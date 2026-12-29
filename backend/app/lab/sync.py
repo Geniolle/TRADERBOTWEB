@@ -164,6 +164,9 @@ def _refresh_paper_trades() -> None:
         from app.lab import paper70
 
         paper70.refresh()
+        from app.lab import learning
+
+        learning.refresh()
     except Exception:
         logger.exception("[PAPER] Falha ao atualizar operações simuladas")
 

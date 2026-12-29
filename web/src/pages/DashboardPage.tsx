@@ -829,6 +829,12 @@ export default function DashboardPage() {
           activeIndicatorLabels={activeIndicatorLabels}
           feedDiagnostics={feedDiagnostics}
         >
+          <PaperTradesCard
+            cardStyle={mainCardStyle}
+            symbol={effectiveChartSymbol}
+            timeframe={effectiveChartTimeframe}
+            livePrice={getCurrentPrice(candles, lastCandleTick)}
+          />
           <LabLiveCard
             live={labLive}
             error={labLiveError}
@@ -844,13 +850,6 @@ export default function DashboardPage() {
             onFocus={setPickedTradeId}
           />
         </CandlesChartCard>
-
-        <PaperTradesCard
-          cardStyle={mainCardStyle}
-          symbol={effectiveChartSymbol}
-          timeframe={effectiveChartTimeframe}
-          livePrice={getCurrentPrice(candles, lastCandleTick)}
-        />
 
         <RunHistoryCard
           sidebarCardStyle={mainCardStyle}

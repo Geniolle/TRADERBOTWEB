@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.lab import paper, paper70
+from app.lab import learning, paper, paper70
 
 router = APIRouter(prefix="/paper", tags=["paper"])
 
@@ -14,3 +14,8 @@ def trades() -> dict:
         "strategy_trades": strategies["trades"],
         "strategy_cumulative": strategies["cumulative"],
     }
+
+
+@router.get("/learning/pullback")
+def learning_pullback() -> dict:
+    return learning.report()

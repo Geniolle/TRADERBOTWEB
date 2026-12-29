@@ -275,6 +275,39 @@ class PaperStrategyTradeModel(Base):
     updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class PaperLearningBarModel(Base):
+    """Uma vela de uma operação simulada, da vela de gatilho até o desfecho. Só para estudo; não envia ordem."""
+
+    __tablename__ = "paper_learning_bars"
+    __table_args__ = (
+        UniqueConstraint(
+            "symbol", "timeframe", "strategy", "trigger_time", "bar_time",
+            name="uq_paper_learning_bar",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    symbol: Mapped[str] = mapped_column(String(50), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(20), nullable=False)
+    strategy: Mapped[str] = mapped_column(String(40), nullable=False)
+    trigger_time: Mapped[int] = mapped_column(Integer, nullable=False)  # epoch, abertura da vela de gatilho
+    bar_index: Mapped[int] = mapped_column(Integer, nullable=False)  # 0 = vela de gatilho (entrada)
+    bar_time: Mapped[int] = mapped_column(Integer, nullable=False)  # epoch, abertura desta vela
+    close: Mapped[float] = mapped_column(Float, nullable=False)
+    high: Mapped[float] = mapped_column(Float, nullable=False)
+    low: Mapped[float] = mapped_column(Float, nullable=False)
+    volume: Mapped[float] = mapped_column(Float, nullable=False)
+    r_close: Mapped[float] = mapped_column(Float, nullable=False)  # resultado bruto em R ao fechar esta vela
+    mfe_r: Mapped[float] = mapped_column(Float, nullable=False)  # máximo favorável até aqui, em R
+    mae_r: Mapped[float] = mapped_column(Float, nullable=False)  # máximo adverso até aqui, em R (negativo)
+    rsi14: Mapped[float | None] = mapped_column(Float, nullable=True)
+    adx14: Mapped[float | None] = mapped_column(Float, nullable=True)
+    macd_hist: Mapped[float | None] = mapped_column(Float, nullable=True)
+    vol_ratio: Mapped[float | None] = mapped_column(Float, nullable=True)  # volume / média de 20 velas
+    ema9_above_ema21: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1 sim, 0 não
+    close_above_ema200: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
 Candle = CandleModel
 StrategyRun = StrategyRunModel
 StrategyCase = StrategyCaseModel
