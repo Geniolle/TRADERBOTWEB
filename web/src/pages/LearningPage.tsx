@@ -118,6 +118,110 @@ function StrategyMenu({
   );
 }
 
+type LearningBar = {
+  bar_index: number;
+  bar_time: number;
+  close: number;
+  r_close: number;
+  mfe_r: number;
+  mae_r: number;
+  rsi14: number | null;
+  adx14: number | null;
+  macd_hist: number | null;
+  vol_ratio: number | null;
+  ema9_above_ema21: number | null;
+  close_above_ema200: number | null;
+};
+
+type LearningBarsGroup = { trigger_time: number; bars: LearningBar[] };
+
+function useLearningBars(symbol: string, timeframe: string): LearningBarsGroup[] {
+  const [groups, setGroups] = useState<LearningBarsGroup[]>([]);
+
+  useEffect(() => {
+    let controller = new AbortController();
+    const load = async () => {
+      controller.abort();
+      controller = new AbortController();
+      try {
+        const query = new URLSearchParams({ symbol, timeframe });
+        const response = await fetch(`${API_HTTP_BASE_URL}/paper/learning/bars?${query}`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        setGroups((await response.json()) as LearningBarsGroup[]);
+      } catch {
+        // Mantém a última leitura.
+      }
+    };
+    void load();
+    const timer = window.setInterval(load, REFRESH_MS);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [symbol, timeframe]);
+
+  return groups;
+}
+
+const fixed = (value: number | null, digits = 1) =>
+  value === null ? "-" : value.toFixed(digits);
+const yesNo = (value: number | null) =>
+  value === null ? "-" : value === 1 ? "sim" : "não";
+const macdLabel = (value: number | null) =>
+  value === null ? "-" : value < 0 ? `vendedor (${value.toFixed(2)})` : `comprador (+${value.toFixed(2)})`;
+
+/** Indicadores vela a vela da operação em foco, abaixo do gráfico. */
+function LearningBarsPanel({ bars }: { bars: LearningBar[] }) {
+  if (bars.length === 0) {
+    return <p>Nenhuma vela registrada para esta operação.</p>;
+  }
+  const cell: React.CSSProperties = { padding: "4px 8px", textAlign: "right", whiteSpace: "nowrap" };
+  const head: React.CSSProperties = { ...cell, fontWeight: 600, borderBottom: "1px solid #cbd5e1" };
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
+        <thead>
+          <tr>
+            <th style={{ ...head, textAlign: "left" }}>Vela</th>
+            <th style={head}>Fechamento</th>
+            <th style={head}>R aberto</th>
+            <th style={head}>MFE (máx. a favor)</th>
+            <th style={head}>MAE (máx. contra)</th>
+            <th style={head}>RSI 14</th>
+            <th style={head}>ADX 14</th>
+            <th style={head}>MACD</th>
+            <th style={head}>Volume relativo</th>
+            <th style={head}>EMA 9 acima da 21</th>
+            <th style={head}>Fecha acima da EMA 200</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bars.map((b) => (
+            <tr key={b.bar_time}>
+              <td style={{ ...cell, textAlign: "left" }}>
+                {b.bar_index === 0 ? "Gatilho" : `+${b.bar_index}`} ·{" "}
+                {new Date(b.bar_time * 1000).toISOString().slice(5, 16).replace("T", " ")}
+              </td>
+              <td style={cell}>{fixed(b.close, 2)}</td>
+              <td style={cell}>{fixed(b.r_close, 2)}</td>
+              <td style={cell}>{fixed(b.mfe_r, 2)}</td>
+              <td style={cell}>{fixed(b.mae_r, 2)}</td>
+              <td style={cell}>{fixed(b.rsi14)}</td>
+              <td style={cell}>{fixed(b.adx14)}</td>
+              <td style={cell}>{macdLabel(b.macd_hist)}</td>
+              <td style={cell}>{fixed(b.vol_ratio, 2)}</td>
+              <td style={cell}>{yesNo(b.ema9_above_ema21)}</td>
+              <td style={cell}>{yesNo(b.close_above_ema200)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Gráfico de aprendizado: desenha gatilho, entrada, stop, alvo e saída da estratégia escolhida. */
 function LearningChart() {
   const [strategy, setStrategy] = useState("pullback");
@@ -149,6 +253,11 @@ function LearningChart() {
   });
 
   const count = labLayer.trades.length;
+  const focusTrigger =
+    labLayer.trades.find((t) => t.id === labLayer.focusId)?.trigger_time ?? null;
+  const barGroups = useLearningBars(SYMBOL, TIMEFRAME);
+  const focusBars =
+    barGroups.find((g) => g.trigger_time === focusTrigger)?.bars ?? [];
 
   return (
     <div style={{ padding: 16, display: "grid", gap: 12 }}>
@@ -164,6 +273,7 @@ function LearningChart() {
         ref={chartContainerRef}
         style={{ width: "100%", height: CHART_HEIGHT, minWidth: 0 }}
       />
+      <LearningBarsPanel bars={focusBars} />
     </div>
   );
 }

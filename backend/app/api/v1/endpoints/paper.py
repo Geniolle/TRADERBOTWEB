@@ -16,6 +16,11 @@ def trades() -> dict:
     }
 
 
+@router.get("/learning/bars")
+def learning_bars(symbol: str, timeframe: str) -> list[dict]:
+    return learning.bars_for_pair(symbol, timeframe)
+
+
 @router.get("/learning/pullback")
 def learning_pullback() -> dict:
     return learning.report()

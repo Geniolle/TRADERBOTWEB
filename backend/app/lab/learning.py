@@ -182,3 +182,33 @@ def report() -> dict[str, Any]:
         "by_status": summary,
         "losses_that_reached_1r": losses_reached_1r,
     }
+
+
+def bars_for_pair(symbol: str, timeframe: str) -> list[dict[str, Any]]:
+    """Pullback de um par e tempo: cada operação com as velas dela, da vela de gatilho ao desfecho."""
+    with SessionLocal() as db:
+        rows = db.execute(
+            select(PaperLearningBarModel).where(
+                PaperLearningBarModel.symbol == symbol,
+                PaperLearningBarModel.timeframe == timeframe,
+                PaperLearningBarModel.strategy == STRATEGY,
+            ).order_by(PaperLearningBarModel.trigger_time, PaperLearningBarModel.bar_index)
+        ).scalars().all()
+
+    grouped: dict[int, list[dict[str, Any]]] = {}
+    for b in rows:
+        grouped.setdefault(b.trigger_time, []).append({
+            "bar_index": b.bar_index,
+            "bar_time": b.bar_time,
+            "close": b.close,
+            "r_close": b.r_close,
+            "mfe_r": b.mfe_r,
+            "mae_r": b.mae_r,
+            "rsi14": b.rsi14,
+            "adx14": b.adx14,
+            "macd_hist": b.macd_hist,
+            "vol_ratio": b.vol_ratio,
+            "ema9_above_ema21": b.ema9_above_ema21,
+            "close_above_ema200": b.close_above_ema200,
+        })
+    return [{"trigger_time": t, "bars": bars} for t, bars in sorted(grouped.items())]
