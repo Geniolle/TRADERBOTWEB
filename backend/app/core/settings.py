@@ -78,6 +78,8 @@ class Settings(BaseSettings):
     candles_bootstrap_limit_daily: int = Field(default=120)
     candles_gap_fill_max_bars: int = Field(default=5000)
     provider_quota_cooldown_minutes: int = Field(default=60)
+    # Plano gratuito da Twelve Data: 800 créditos por dia. Deixamos folga para teste manual.
+    twelvedata_daily_credit_cap: int = Field(default=700)
 
     model_config = SettingsConfigDict(
         env_file=".env",

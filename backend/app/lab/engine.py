@@ -121,12 +121,17 @@ def snapshot(m: Market, i: int, side: int) -> dict[str, float | int | None]:
     past = m.ema200[i - 10] if i >= 10 else float("nan")
     cloud_edge = m.cloud_top[i] if side == 1 else m.cloud_bottom[i]
     nan = float("nan")
+    volume = c.volume[i]
+    taker = c.taker_buy[i] if c.taker_buy is not None else nan
+    # Delta de -1 (só venda) a +1 (só compra), visto a favor do lado da operação.
+    delta = side * (2 * taker - volume) / volume if volume and taker == taker else nan
     return {
         "rsi": _number(m.rsi[i], 1),
         "adx": _number(m.adx[i], 1),
         "macd_favor": _number(side * m.macd_hist[i], 4),
         "macd_growing": _number(side * (m.macd_hist[i] - m.macd_hist[i - 1]), 4),
         "volume_ratio": _number(c.volume[i] / m.volume_mean[i] if m.volume_mean[i] else nan),
+        "delta_favor": _number(delta, 3),
         "ema200_favor": _number(side * (c.close[i] - m.ema200[i]) / atr if atr else nan),
         "ema200_slope": _number(side * (m.ema200[i] - past) / atr if atr else nan, 3),
         "ema_gap": _number(side * (m.ema9[i] - m.ema21[i]) / atr if atr else nan),

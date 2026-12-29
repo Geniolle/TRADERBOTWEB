@@ -25,15 +25,15 @@ class IndicatorFilter:
 
 
 def _above(name: str, limit: float) -> Rule:
-    return lambda f: f[name] is not None and f[name] > limit
+    return lambda f: f.get(name) is not None and f[name] > limit
 
 
 def _below(name: str, limit: float) -> Rule:
-    return lambda f: f[name] is not None and f[name] < limit
+    return lambda f: f.get(name) is not None and f[name] < limit
 
 
 def _between(name: str, low: float, high: float) -> Rule:
-    return lambda f: f[name] is not None and low <= f[name] < high
+    return lambda f: f.get(name) is not None and low <= f[name] < high
 
 
 FILTERS: dict[str, IndicatorFilter] = {
@@ -53,6 +53,8 @@ FILTERS: dict[str, IndicatorFilter] = {
         IndicatorFilter("volume_high", "Volume", "Volume acima de 1,2 vez a média", _above("volume_ratio", 1.2)),
         IndicatorFilter("volume_low", "Volume", "Volume abaixo de 0,8 vez a média", _below("volume_ratio", 0.8)),
         IndicatorFilter("vwap", "Volume", "Preço do lado certo da VWAP do dia", _above("vwap_favor", 0)),
+        IndicatorFilter("delta_favor", "Volume", "Delta a favor na vela de gatilho (compra domina)", _above("delta_favor", 0.1)),
+        IndicatorFilter("delta_against", "Volume", "Delta contra na vela de gatilho (venda domina)", _below("delta_favor", -0.1)),
         IndicatorFilter("volatility_high", "Volatilidade", "Volatilidade alta (ATR acima de 1,2 vez a média)", _above("volatility", 1.2)),
         IndicatorFilter("volatility_low", "Volatilidade", "Volatilidade baixa (ATR abaixo de 0,8 vez a média)", _below("volatility", 0.8)),
         IndicatorFilter("body", "Vela", "Vela de gatilho forte a favor (corpo acima de 60%)", _above("body", 0.6)),
@@ -89,6 +91,11 @@ BUCKETS: tuple[tuple[str, tuple[tuple[str, Rule], ...]], ...] = (
         ("Baixo", _below("volume_ratio", 0.8)),
         ("Normal", _between("volume_ratio", 0.8, 1.2)),
         ("Alto", _between("volume_ratio", 1.2, float("inf"))),
+    )),
+    ("Delta da vela de gatilho", (
+        ("A favor, acima de 0,1", _above("delta_favor", 0.1)),
+        ("Neutro, entre -0,1 e 0,1", _between("delta_favor", -0.1, 0.1)),
+        ("Contra, abaixo de -0,1", _below("delta_favor", -0.1)),
     )),
     ("Volatilidade (ATR)", (
         ("Baixa", _below("volatility", 0.8)),

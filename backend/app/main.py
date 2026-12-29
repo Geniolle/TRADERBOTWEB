@@ -10,6 +10,7 @@ from sqlalchemy import inspect
 from app.api.v1.router import api_router
 from app.core.logging import get_logger, setup_logging
 from app.core.settings import get_settings
+from app.lab.sync import ensure_schema as ensure_lab_schema
 from app.lab.sync import run_sync_loop
 from app.services.simulation_service import advance_open_sessions
 from app.storage.database import Base, SessionLocal, engine
@@ -103,6 +104,7 @@ async def start_simulation_monitor() -> None:
 @app.on_event("startup")
 def on_startup() -> None:
     Base.metadata.create_all(bind=engine)
+    ensure_lab_schema(engine)
 
     runtime_info = _get_sqlite_runtime_info(settings.database_url)
 

@@ -9,7 +9,7 @@ import type {
   LabTrade,
 } from "../../services/labApi";
 import { formatAxisTick, formatR } from "../../utils/labFormat";
-import { buildTradeMarkers } from "../chart/labTradeLayer";
+import { buildTradeCallouts, buildTradeMarkers } from "../chart/labTradeLayer";
 import { bestTimeframe, isSolid } from "./bestTimeframe";
 import { avoidReasons } from "./entryWarning";
 import { firstAgainst } from "./evolution";
@@ -31,12 +31,14 @@ const verdict = (total: LabSummary, train = total, test = total) =>
 describe("labVerdict", () => {
   it("só dá sinal verde quando ganha nos dois períodos", () => {
     expect(verdict(summary(0.4, 0.2)).tone).toBe("good");
-    expect(verdict(summary(0.4, 0.2), summary(0.5, 0.4), summary(0, -0.1)).tone).toBe(
-      "unsure",
-    );
+    expect(
+      verdict(summary(0.4, 0.2), summary(0.5, 0.4), summary(0, -0.1)).tone,
+    ).toBe("unsure");
   });
   it("não dá sinal verde quando a média pode ser acaso", () => {
-    expect(verdict(summary(0.2, 0.04, { maybe_luck: true })).tone).toBe("unsure");
+    expect(verdict(summary(0.2, 0.04, { maybe_luck: true })).tone).toBe(
+      "unsure",
+    );
   });
   it("separa sinal ruim de taxa alta", () => {
     expect(verdict(summary(-0.1, -0.5)).title).toBe("Perde mesmo sem taxas.");
@@ -91,7 +93,11 @@ describe("avoidReasons", () => {
 });
 
 describe("bestTimeframe", () => {
-  const row = (timeframe: string, net: number, extra: Partial<LabCompareRow> = {}) =>
+  const row = (
+    timeframe: string,
+    net: number,
+    extra: Partial<LabCompareRow> = {},
+  ) =>
     ({
       strategy: "a",
       timeframe,
@@ -139,20 +145,55 @@ describe("buildTradeMarkers", () => {
 
   it("marca gatilho, execução e saída", () => {
     const markers = buildTradeMarkers(trade, new Set([300, 600, 900]));
-    expect(markers.map((item) => item.shape)).toEqual(["circle", "arrowUp", "square"]);
-    expect(markers[2].text).toBe("Saiu +1,20R");
+    expect(markers.map((item) => item.shape)).toEqual([
+      "circle",
+      "arrowUp",
+      "square",
+    ]);
+    const callouts = buildTradeCallouts(
+      trade,
+      new Set([300, 600, 900]),
+      () => undefined,
+    );
+    expect(callouts.map((item) => item.text)).toEqual([
+      "Gatilho",
+      "Comprou " + formatAxisTick(600, 3),
+      "Saiu +1,20R",
+    ]);
   });
   it("no gráfico de 1d mostra o dia da execução, não 00:00", () => {
     const day = Date.UTC(2026, 11, 4) / 1000;
-    const daily = { ...trade, trigger_time: day, fill_time: day + 86400, exit_time: null };
-    const markers = buildTradeMarkers(daily, new Set([day, day + 86400]));
-    expect(markers[1].text).toBe("Comprou 05/12");
+    const daily = {
+      ...trade,
+      trigger_time: day,
+      fill_time: day + 86400,
+      exit_time: null,
+    };
+    const callouts = buildTradeCallouts(
+      daily,
+      new Set([day, day + 86400]),
+      () => undefined,
+    );
+    expect(callouts[1].text).toBe("Comprou 05/12");
   });
   it("não mostra seta de execução numa ordem que não executou", () => {
-    const missed = { ...trade, status: "not_filled", fill_time: null, net_r: null };
-    const markers = buildTradeMarkers(missed as LabTrade, new Set([300, 600, 900]));
+    const missed = {
+      ...trade,
+      status: "not_filled",
+      fill_time: null,
+      net_r: null,
+    };
+    const markers = buildTradeMarkers(
+      missed as LabTrade,
+      new Set([300, 600, 900]),
+    );
     expect(markers).toHaveLength(1);
-    expect(markers[0].text).toBe("Gatilho, não executou");
+    const callouts = buildTradeCallouts(
+      missed as LabTrade,
+      new Set([300, 600, 900]),
+      () => undefined,
+    );
+    expect(callouts[0].text).toBe("Gatilho, não executou");
   });
   it("ignora horários que não estão no gráfico", () => {
     expect(buildTradeMarkers(trade, new Set([600]))).toHaveLength(1);
@@ -172,7 +213,14 @@ describe("testes de robustez", () => {
     expect(riskPerTrade(test, Number.NaN)).toBeNull();
   });
   it("chama de sorte um ponto bom isolado", () => {
-    const test = { verdict: "isolated", neighbors: 8, good_neighbors: 1 } as LabSensitivity;
-    expect(readSensitivity(test)).toMatchObject({ tone: "bad", title: "Provável sorte." });
+    const test = {
+      verdict: "isolated",
+      neighbors: 8,
+      good_neighbors: 1,
+    } as LabSensitivity;
+    expect(readSensitivity(test)).toMatchObject({
+      tone: "bad",
+      title: "Provável sorte.",
+    });
   });
 });

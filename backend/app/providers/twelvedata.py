@@ -1,6 +1,7 @@
 import json
 import math
 import threading
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from urllib.error import HTTPError, URLError
@@ -10,6 +11,7 @@ from urllib.request import Request, urlopen
 from app.core.settings import get_settings
 from app.models.domain.candle import Candle
 from app.providers.base import BaseMarketDataProvider
+from app.providers.quota import seconds_until_reset, try_consume
 
 
 class ProviderQuotaExceededError(ValueError):
@@ -20,13 +22,34 @@ class ProviderTemporaryCooldownError(ValueError):
     pass
 
 
+class TwelveDataApiError(ValueError):
+    pass
+
+
 def ensure_naive_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value
     return value.astimezone(UTC).replace(tzinfo=None)
 
 
+# O plano gratuito permite 8 consultas por minuto e 800 por dia. Uma consulta a cada
+# 15 minutos usa cerca de 96 créditos por dia para cada par e tempo gráfico abertos.
+REFRESH_INTERVAL = timedelta(minutes=15)
+PROVIDER_NAME = "twelvedata"
+PAGE_BARS = 5000
+
+
+@dataclass
+class _CachedResponse:
+    fetched_at: datetime
+    start_at: datetime
+    candles: list[Candle]
+    error: str = ""
+
+
 class TwelveDataProvider(BaseMarketDataProvider):
+    _cache_lock = threading.Lock()
+    _cache: dict[tuple[str, str], _CachedResponse] = {}
     _cooldown_lock = threading.Lock()
     _cooldown_until: datetime | None = None
     _cooldown_reason: str = ""
@@ -47,19 +70,90 @@ class TwelveDataProvider(BaseMarketDataProvider):
         if not self.settings.twelvedata_api_key:
             raise ValueError("Twelve Data API key is not configured")
 
-        self._raise_if_in_cooldown()
-
         normalized_symbol = symbol.strip().upper()
         normalized_timeframe = timeframe.strip().lower()
         normalized_start_at = ensure_naive_utc(start_at)
         normalized_end_at = ensure_naive_utc(end_at)
+        key = (normalized_symbol, normalized_timeframe)
+
+        # O bloqueio cobre a consulta para que dois pedidos iguais não gastem dois créditos.
+        with self._cache_lock:
+            now = datetime.now(UTC).replace(tzinfo=None)
+            cached = self._cache.get(key)
+            if (
+                cached is None
+                or now - cached.fetched_at >= REFRESH_INTERVAL
+                or normalized_start_at < cached.start_at
+            ):
+                self._raise_if_in_cooldown()
+                cached = _CachedResponse(fetched_at=now, start_at=normalized_start_at, candles=[])
+                try:
+                    cached.candles = self._fetch_candles(
+                        normalized_symbol,
+                        normalized_timeframe,
+                        normalized_start_at,
+                        normalized_end_at,
+                    )
+                except TwelveDataApiError as exc:
+                    cached.error = str(exc)
+
+                # Só um pedido que chega até agora serve para os próximos pedidos ao vivo.
+                if normalized_end_at >= now - self._timeframe_to_timedelta(normalized_timeframe):
+                    self._cache[key] = cached
+
+        if cached.error:
+            raise TwelveDataApiError(cached.error)
+
+        return [
+            candle
+            for candle in cached.candles
+            if normalized_start_at <= candle.open_time <= normalized_end_at
+        ]
+
+    def fetch_page(
+        self,
+        symbol: str,
+        timeframe: str,
+        start_at: datetime,
+        end_at: datetime,
+    ) -> list[Candle]:
+        """Uma página de até 5000 velas, sem cache. Usada pelo laboratório para o histórico."""
+        if not self.settings.twelvedata_api_key:
+            raise ValueError("Twelve Data API key is not configured")
+
+        return self._fetch_candles(
+            symbol.strip().upper(),
+            timeframe.strip().lower(),
+            ensure_naive_utc(start_at),
+            ensure_naive_utc(end_at),
+            outputsize=PAGE_BARS,
+        )
+
+    def _fetch_candles(
+        self,
+        normalized_symbol: str,
+        normalized_timeframe: str,
+        normalized_start_at: datetime,
+        normalized_end_at: datetime,
+        outputsize: int | None = None,
+    ) -> list[Candle]:
+        self._raise_if_in_cooldown()
 
         interval = self._map_timeframe_to_interval(normalized_timeframe)
-        outputsize = self._estimate_output_size(
-            timeframe=normalized_timeframe,
-            start_at=normalized_start_at,
-            end_at=normalized_end_at,
-        )
+        if outputsize is None:
+            outputsize = self._estimate_output_size(
+                timeframe=normalized_timeframe,
+                start_at=normalized_start_at,
+                end_at=normalized_end_at,
+            )
+
+        # Cada chamada gasta 1 crédito, até quando a Twelve Data responde com erro.
+        if not try_consume(PROVIDER_NAME, self.settings.twelvedata_daily_credit_cap):
+            raise ProviderQuotaExceededError(
+                f"Limite diário interno da Twelve Data atingido "
+                f"({self.settings.twelvedata_daily_credit_cap} créditos). "
+                f"Zera em {seconds_until_reset() // 60} minutos (meia-noite UTC)."
+            )
 
         params = {
             "symbol": normalized_symbol,
@@ -67,6 +161,8 @@ class TwelveDataProvider(BaseMarketDataProvider):
             "start_date": normalized_start_at.strftime("%Y-%m-%d %H:%M:%S"),
             "end_date": normalized_end_at.strftime("%Y-%m-%d %H:%M:%S"),
             "outputsize": outputsize,
+            "timezone": "UTC",
+            "apikey": self.settings.twelvedata_api_key,
             "order": "asc",
             "format": "JSON",
         }
@@ -76,7 +172,6 @@ class TwelveDataProvider(BaseMarketDataProvider):
         request = Request(
             url,
             headers={
-                "Authorization": f"apikey {self.settings.twelvedata_api_key}",
                 "Accept": "application/json",
                 "User-Agent": (
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -112,7 +207,10 @@ class TwelveDataProvider(BaseMarketDataProvider):
                     f"TwelveData error (429): {message}"
                 ) from exc
 
-            raise ValueError(
+            if self._is_no_data(message):
+                return []
+
+            raise TwelveDataApiError(
                 f"Twelve Data API error ({code}, {status}): {message}"
             ) from exc
         except URLError as exc:
@@ -128,7 +226,10 @@ class TwelveDataProvider(BaseMarketDataProvider):
                     f"TwelveData error (429): {message}"
                 )
 
-            raise ValueError(f"Twelve Data API error ({code}): {message}")
+            if self._is_no_data(message):
+                return []
+
+            raise TwelveDataApiError(f"Twelve Data API error ({code}): {message}")
 
         values = payload.get("values", [])
         if not isinstance(values, list):
@@ -136,8 +237,13 @@ class TwelveDataProvider(BaseMarketDataProvider):
 
         candles: list[Candle] = []
         for item in values:
-            close_time = self._parse_twelvedata_datetime(item["datetime"])
-            open_time = self._infer_open_time(close_time, normalized_timeframe)
+            # A Twelve Data informa a hora de abertura da vela.
+            open_time = self._parse_twelvedata_datetime(item["datetime"])
+            close_time = (
+                open_time
+                + self._timeframe_to_timedelta(normalized_timeframe)
+                - timedelta(milliseconds=1)
+            )
 
             candles.append(
                 Candle(
@@ -156,6 +262,11 @@ class TwelveDataProvider(BaseMarketDataProvider):
 
         return candles
 
+    @staticmethod
+    def _is_no_data(message: str) -> bool:
+        # Resposta normal com o mercado fechado, por exemplo no fim de semana.
+        return "no data is available" in message.lower()
+
     def _raise_if_in_cooldown(self) -> None:
         with self._cooldown_lock:
             if self._cooldown_until is None:
@@ -163,8 +274,8 @@ class TwelveDataProvider(BaseMarketDataProvider):
 
             now = datetime.utcnow()
             if now >= self._cooldown_until:
-                self._cooldown_until = None
-                self._cooldown_reason = ""
+                TwelveDataProvider._cooldown_until = None
+                TwelveDataProvider._cooldown_reason = ""
                 return
 
             raise ProviderTemporaryCooldownError(
@@ -173,12 +284,17 @@ class TwelveDataProvider(BaseMarketDataProvider):
             )
 
     def _activate_cooldown(self, reason: str) -> None:
-        cooldown_minutes = max(1, self.settings.provider_quota_cooldown_minutes)
+        # O limite por minuto volta no minuto seguinte; só o limite diário pede a pausa longa.
+        cooldown_minutes = (
+            1
+            if "current minute" in reason.lower()
+            else max(1, self.settings.provider_quota_cooldown_minutes)
+        )
         with self._cooldown_lock:
-            self._cooldown_until = datetime.utcnow() + timedelta(
+            TwelveDataProvider._cooldown_until = datetime.utcnow() + timedelta(
                 minutes=cooldown_minutes
             )
-            self._cooldown_reason = (
+            TwelveDataProvider._cooldown_reason = (
                 f"TwelveData quota cooldown active for {cooldown_minutes} minutes. "
                 f"Reason: {reason}"
             )
@@ -204,7 +320,6 @@ class TwelveDataProvider(BaseMarketDataProvider):
     def _map_timeframe_to_interval(self, timeframe: str) -> str:
         mapping = {
             "1m": "1min",
-            "3m": "3min",
             "5m": "5min",
             "15m": "15min",
             "30m": "30min",
@@ -236,9 +351,6 @@ class TwelveDataProvider(BaseMarketDataProvider):
                 continue
 
         raise ValueError(f"Unsupported datetime format from Twelve Data: {value}")
-
-    def _infer_open_time(self, close_time: datetime, timeframe: str) -> datetime:
-        return close_time - self._timeframe_to_timedelta(timeframe)
 
     def _timeframe_to_timedelta(self, timeframe: str) -> timedelta:
         mapping = {

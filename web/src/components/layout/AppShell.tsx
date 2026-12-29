@@ -1,6 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
-type AppPath = "/" | "/laboratorio" | "/stage-tests";
+const SIDEBAR_KEY = "tbw.sidebarHidden";
+const RAIL_WIDTH = 56;
+
+type AppPath = "/" | "/laboratorio" | "/aprendizado" | "/stage-tests";
 
 type Props = {
   sectionLabel: string;
@@ -40,6 +43,41 @@ function NavLink({
   );
 }
 
+function ToggleButton({
+  onClick,
+  label,
+  icon,
+  style,
+}: {
+  onClick: () => void;
+  label: string;
+  icon: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      style={{
+        width: 36,
+        height: 36,
+        borderRadius: 8,
+        border: "1px solid #dbe2ea",
+        background: "#ffffff",
+        color: "#0f172a",
+        cursor: "pointer",
+        fontSize: 18,
+        lineHeight: 1,
+        ...style,
+      }}
+    >
+      {icon}
+    </button>
+  );
+}
+
 export default function AppShell({
   sectionLabel,
   activePath,
@@ -48,6 +86,25 @@ export default function AppShell({
   mainPadding = 24,
   children,
 }: Props) {
+  const [hidden, setHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === "1";
+    } catch {
+      // Sem localStorage: a barra começa visível.
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, hidden ? "1" : "0");
+    } catch {
+      // Sem localStorage: a escolha vale só nesta carga da página.
+    }
+  }, [hidden]);
+
+  const toggle = () => setHidden((value) => !value);
+
   return (
     <div
       style={{
@@ -64,83 +121,113 @@ export default function AppShell({
           alignItems: "stretch",
         }}
       >
-        <aside
-          style={{
-            width: sidebarWidth,
-            minWidth: sidebarWidth,
-            maxWidth: sidebarWidth,
-            borderRight: "1px solid #dbe2ea",
-            background: "#ffffff",
-            boxSizing: "border-box",
-          }}
-        >
-          <div
+        {hidden ? (
+          <aside
             style={{
-              position: "sticky",
-              top: 0,
-              height: "100vh",
+              width: RAIL_WIDTH,
+              minWidth: RAIL_WIDTH,
+              maxWidth: RAIL_WIDTH,
+              borderRight: "1px solid #dbe2ea",
+              background: "#ffffff",
+              boxSizing: "border-box",
               display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
+              justifyContent: "center",
+              paddingTop: 12,
+            }}
+          >
+            <ToggleButton onClick={toggle} label="Exibir barra lateral" icon="☰" />
+          </aside>
+        ) : (
+          <aside
+            style={{
+              width: sidebarWidth,
+              minWidth: sidebarWidth,
+              maxWidth: sidebarWidth,
+              borderRight: "1px solid #dbe2ea",
+              background: "#ffffff",
+              boxSizing: "border-box",
             }}
           >
             <div
               style={{
-                padding: "24px 20px 16px 20px",
-                borderBottom: "1px solid #eef2f7",
+                position: "sticky",
+                top: 0,
+                height: "100vh",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
               }}
             >
-              <h1
-                style={{
-                  margin: 0,
-                  fontSize: 34,
-                  fontWeight: 700,
-                  color: "#0f172a",
-                  lineHeight: 1.1,
-                }}
-              >
-                Trader Bot
-              </h1>
-              <p
-                style={{
-                  margin: "8px 0 0 0",
-                  color: "#475569",
-                  fontSize: 15,
-                }}
-              >
-                {sectionLabel}
-              </p>
-            </div>
-
-            <div
-              style={{
-                padding: "12px 16px 0 16px",
-                display: "grid",
-                gap: 8,
-              }}
-            >
-              <NavLink href="/" label="Dashboard" active={activePath === "/"} />
-              <NavLink
-                href="/laboratorio"
-                label="Laboratório"
-                active={activePath === "/laboratorio"}
-              />
-            </div>
-
-            {sidebarBody ? (
               <div
                 style={{
-                  flex: 1,
-                  overflowY: "auto",
-                  padding: 16,
-                  boxSizing: "border-box",
+                  position: "relative",
+                  padding: "24px 20px 16px 20px",
+                  borderBottom: "1px solid #eef2f7",
                 }}
               >
-                {sidebarBody}
+                <ToggleButton
+                  onClick={toggle}
+                  label="Ocultar barra lateral"
+                  icon="«"
+                  style={{ position: "absolute", top: 12, right: 12, width: 32, height: 32, fontSize: 16 }}
+                />
+                <h1
+                  style={{
+                    margin: 0,
+                    fontSize: 34,
+                    fontWeight: 700,
+                    color: "#0f172a",
+                    lineHeight: 1.1,
+                  }}
+                >
+                  Trader Bot
+                </h1>
+                <p
+                  style={{
+                    margin: "8px 0 0 0",
+                    color: "#475569",
+                    fontSize: 15,
+                  }}
+                >
+                  {sectionLabel}
+                </p>
               </div>
-            ) : null}
-          </div>
-        </aside>
+
+              <div
+                style={{
+                  padding: "12px 16px 0 16px",
+                  display: "grid",
+                  gap: 8,
+                }}
+              >
+                <NavLink href="/" label="Dashboard" active={activePath === "/"} />
+                <NavLink
+                  href="/laboratorio"
+                  label="Laboratório"
+                  active={activePath === "/laboratorio"}
+                />
+                <NavLink
+                  href="/aprendizado"
+                  label="Aprendizado"
+                  active={activePath === "/aprendizado"}
+                />
+              </div>
+
+              {sidebarBody ? (
+                <div
+                  style={{
+                    flex: 1,
+                    overflowY: "auto",
+                    padding: 16,
+                    boxSizing: "border-box",
+                  }}
+                >
+                  {sidebarBody}
+                </div>
+              ) : null}
+            </div>
+          </aside>
+        )}
 
         <main
           style={{

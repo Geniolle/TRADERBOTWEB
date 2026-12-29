@@ -3,8 +3,10 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import ApiStatusCard from "../components/api/ApiStatusCard";
 import SelectedCaseCard from "../components/cases/SelectedCaseCard";
 import CandlesChartCard from "../components/chart/CandlesChartCard";
+import { getCurrentPrice } from "../components/chart/hooks/useCurrentPrice";
 import ChartDiagnosticsCard from "../components/diagnostics/ChartDiagnosticsCard";
 import AppShell from "../components/layout/AppShell";
+import PaperTradesCard from "../components/paper/PaperTradesCard";
 import MarketFiltersCard from "../components/market/MarketFiltersCard";
 import RunCasesCard from "../components/runs/RunCasesCard";
 import RunHistoryCard from "../components/runs/RunHistoryCard";
@@ -272,9 +274,16 @@ export default function DashboardPage() {
     };
   }, []);
 
+  // A Twelve Data não oferece velas de 3 minutos.
+  const timeframeOptions = useMemo(() => {
+    return selectedProvider === "twelvedata"
+      ? TIMEFRAME_OPTIONS.filter((item) => item.value !== "3m")
+      : TIMEFRAME_OPTIONS;
+  }, [selectedProvider]);
+
   const isSelectedTimeframeValid = useMemo(() => {
-    return TIMEFRAME_OPTIONS.some((item) => item.value === selectedTimeframe);
-  }, [selectedTimeframe]);
+    return timeframeOptions.some((item) => item.value === selectedTimeframe);
+  }, [timeframeOptions, selectedTimeframe]);
 
   const effectiveSelectedTimeframe = useMemo(() => {
     return isSelectedTimeframeValid ? selectedTimeframe : "";
@@ -749,7 +758,7 @@ export default function DashboardPage() {
             setSelectedSymbol={setSelectedSymbol}
             selectedTimeframe={effectiveSelectedTimeframe}
             setSelectedTimeframe={setSelectedTimeframe}
-            timeframeOptions={TIMEFRAME_OPTIONS}
+            timeframeOptions={timeframeOptions}
             selectedMarketTypeLabel={selectedMarketTypeLabel}
             selectedCatalogLabel={selectedCatalogLabel}
             selectedSymbolData={selectedSymbolData}
@@ -820,6 +829,12 @@ export default function DashboardPage() {
           activeIndicatorLabels={activeIndicatorLabels}
           feedDiagnostics={feedDiagnostics}
         >
+          <PaperTradesCard
+            cardStyle={mainCardStyle}
+            symbol={effectiveChartSymbol}
+            timeframe={effectiveChartTimeframe}
+            livePrice={getCurrentPrice(candles, lastCandleTick)}
+          />
           <LabLiveCard
             live={labLive}
             error={labLiveError}

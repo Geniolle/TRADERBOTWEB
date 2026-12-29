@@ -151,9 +151,12 @@ function buildChartData(candles: CandleItem[]): CandlestickData<UTCTimestamp>[] 
   return dedupedItems;
 }
 
+// Constante: um `[]` novo a cada render reexecuta o efeito do gráfico e gera loop de setState.
+const NO_INDICATOR_SERIES: ChartIndicatorSeries[] = [];
+
 function useCandlestickChart({
   candles,
-  indicatorSeries = [],
+  indicatorSeries = NO_INDICATOR_SERIES,
   seriesKey,
   labLayer,
   pickedTradeId,
